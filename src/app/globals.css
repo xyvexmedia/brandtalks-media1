@@ -1,0 +1,225 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-page: #F8F9FD;
+    --surface: #FFFFFF;
+    --primary: #743CF5;
+    --primary-gradient: #A65CFF;
+    --sidebar-bg: #0D102B;
+    --heading: #17182D;
+    --text-secondary: #73788D;
+    --border: #EBEDF5;
+  }
+
+  .dark {
+    --bg-page: #0B0D1E;
+    --surface: #12152B;
+    --primary: #8E5CFF;
+    --primary-gradient: #B47EFF;
+    --sidebar-bg: #070918;
+    --heading: #F3F4F8;
+    --text-secondary: #9DA3BF;
+    --border: #23284B;
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--heading);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-tap-highlight-color: transparent;
+    @apply antialiased min-h-screen transition-colors duration-150;
+  }
+
+  /* Form controls color scheme in dark mode */
+  .dark input,
+  .dark select,
+  .dark textarea {
+    color-scheme: dark;
+  }
+
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
+
+  /* Prevent automatic iOS Safari zoom-in on focus while preserving clean UI */
+  @media (max-width: 640px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+/* Hide scrollbars when desired for touch-friendly horizontal swipe */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+}
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+/* Custom scrollbar for clean UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D1D5DB;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9CA3AF;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #2D325E;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3E457D;
+}
+
+/* Hide floating Next.js development badge indicator */
+nextjs-portal,
+[data-nextjs-dev-indicator],
+[data-nextjs-dev-tools],
+div[data-nextjs-toast-wrapper],
+div[data-nextjs-toast] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ========================================================= */
+/* Login Page Subtle Animations & Ambient Glow               */
+/* ========================================================= */
+
+@keyframes loginFadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brandPanelSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes purpleGlowDrift1 {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate(16px, -14px) scale(1.12);
+    opacity: 0.32;
+  }
+}
+
+@keyframes purpleGlowDrift2 {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translate(-14px, 12px) scale(1.16);
+    opacity: 0.26;
+  }
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(0.4deg);
+  }
+}
+
+.animate-brand-panel {
+  animation: brandPanelSlideUp 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-entrance {
+  animation: loginFadeSlideUp 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-glow-drift-1 {
+  animation: purpleGlowDrift1 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-glow-drift-2 {
+  animation: purpleGlowDrift2 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-subtle-float {
+  animation: subtleFloat 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animation-delay-60 {
+  animation-delay: 60ms;
+}
+
+.animation-delay-120 {
+  animation-delay: 120ms;
+}
+
+.animation-delay-180 {
+  animation-delay: 180ms;
+}
+
+.animation-delay-240 {
+  animation-delay: 240ms;
+}
+
+.animation-delay-300 {
+  animation-delay: 300ms;
+}
+
+.animation-delay-360 {
+  animation-delay: 360ms;
+}
+
+/* Accessibility: Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-brand-panel,
+  .animate-entrance {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .animate-glow-drift-1,
+  .animate-glow-drift-2,
+  .animate-subtle-float {
+    animation: none !important;
+    transform: none !important;
+  }
+  .transition-all,
+  .transition-colors,
+  .transition-transform {
+    transition-duration: 0.01ms !important;
+  }
+}
