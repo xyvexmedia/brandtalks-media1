@@ -18,20 +18,48 @@ export default function LoginPage() {
   const router = useRouter();
   const { staffList, setCurrentUser, showBackendNotice } = useCrm();
 
-  const [email, setEmail] = useState('you@company.com');
-  const [password, setPassword] = useState('demo123456');
+  const [email, setEmail] = useState('nihal@company.com');
+  const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<'signin' | 'admin' | 'staff' | null>(null);
+
+  const DEMO_ACCOUNTS = [
+    { label: 'Admin (Nihal)', email: 'nihal@company.com', password: 'admin123', role: 'Admin' as const },
+    { label: 'Staff 1 (Anu Sree)', email: 'anu@company.com', password: 'staff123', role: 'Staff' as const },
+    { label: 'Staff 2 (Rahul Kumar)', email: 'rahul@company.com', password: 'staff123', role: 'Staff' as const },
+  ];
 
   const handleSignIn = (e: React.FormEvent) => {
     e.preventDefault();
     if (pendingAction) return;
+    setAuthError(null);
     setPendingAction('signin');
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const matchedAccount = DEMO_ACCOUNTS.find(
+      (acc) => acc.email.toLowerCase() === normalizedEmail && acc.password === password
+    );
+
     setTimeout(() => {
-      const admin = staffList.find((s) => s.role === 'Admin') || staffList[0];
-      setCurrentUser(admin);
-      router.push('/dashboard');
+      if (!matchedAccount) {
+        setAuthError('Invalid email or password. Use one of the demo credentials below.');
+        setPendingAction(null);
+        return;
+      }
+
+      const user =
+        staffList.find((s) => s.email.toLowerCase() === normalizedEmail) ||
+        staffList.find((s) => s.role === matchedAccount.role) ||
+        staffList[0];
+
+      setCurrentUser(user);
+      if (user.role === 'Admin') {
+        router.push('/dashboard');
+      } else {
+        router.push('/staff/dashboard');
+      }
     }, 420);
   };
 
@@ -253,6 +281,16 @@ export default function LoginPage() {
               </button>
             </div>
 
+            {/* Error Banner */}
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-[10px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
+                {authError}
+              </div>
+            )}
+
             {/* Primary Sign In Button */}
             <div className="pt-1 animate-entrance animation-delay-300">
               <button
@@ -320,6 +358,32 @@ export default function LoginPage() {
                   </>
                 )}
               </button>
+            </div>
+
+            {/* Fake Demo Login Credentials */}
+            <div className="mt-4 rounded-[10px] border border-[#EBEDF5] bg-white p-3">
+              <p className="text-[11px] font-semibold text-[#17182D] mb-2">
+                Demo Login Credentials (click to fill):
+              </p>
+              <div className="space-y-1.5">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.password);
+                      setAuthError(null);
+                    }}
+                    className="w-full flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg bg-[#F8F9FD] hover:bg-[#F5F0FF] border border-transparent hover:border-[#D6C2FA] transition-colors cursor-pointer text-[11px]"
+                  >
+                    <span className="font-semibold text-[#17182D]">{acc.label}</span>
+                    <span className="text-[#73788D] font-mono">
+                      {acc.email} / {acc.password}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </footer>
         </div>
