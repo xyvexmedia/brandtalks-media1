@@ -84,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, isStaffMode =
         <div className="h-16 px-5 border-b border-[#1B1E3F] flex items-center justify-between">
           <Link href={isStaffMode ? '/staff/dashboard' : '/dashboard'} className="flex flex-col gap-1">
             <img
-              src="/brandtalks-white.png?v=2"
+              src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-white.png?v=2`}
               alt="Brandtalks Media"
               className="h-6 w-auto object-contain max-w-[105px]"
             />

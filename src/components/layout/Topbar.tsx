@@ -56,12 +56,12 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
         {/* Mobile Brand Logo */}
         <Link href={isStaffMode ? '/staff/dashboard' : '/dashboard'} className="lg:hidden flex items-center mr-1">
           <img
-            src="/brandtalks-black.png?v=2"
+            src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-black.png?v=2`}
             alt="Brandtalks Media"
             className="h-4.5 w-auto object-contain max-w-[85px] dark:hidden"
           />
           <img
-            src="/brandtalks-white.png?v=2"
+            src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-white.png?v=2`}
             alt="Brandtalks Media"
             className="h-4.5 w-auto object-contain max-w-[85px] hidden dark:block"
           />

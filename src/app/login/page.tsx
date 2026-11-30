@@ -114,7 +114,7 @@ export default function LoginPage() {
         {/* Top: Logo with entrance transition */}
         <div className="relative z-10 mb-4 md:mb-6 animate-entrance">
           <img
-            src="/brandtalks-white.png?v=2"
+            src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-white.png?v=2`}
             alt="Brandtalks Media"
             className="h-7 lg:h-8 w-auto object-contain max-w-[130px] lg:max-w-[150px]"
           />
@@ -147,7 +147,7 @@ export default function LoginPage() {
           {/* Mobile Logo: Displayed only on mobile screens (< 768px) */}
           <div className="md:hidden mb-6 sm:mb-8 flex justify-center animate-entrance">
             <img
-              src="/brandtalks-black.png?v=2"
+              src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-black.png?v=2`}
               alt="Brandtalks Media"
               className="h-7 w-auto object-contain max-w-[135px]"
             />
