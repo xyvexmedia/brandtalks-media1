@@ -8,8 +8,6 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  ShieldCheck,
-  UserCheck,
   Loader2,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
@@ -18,17 +16,17 @@ export default function LoginPage() {
   const router = useRouter();
   const { staffList, setCurrentUser, showBackendNotice } = useCrm();
 
-  const [email, setEmail] = useState('nihal@company.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<'signin' | 'admin' | 'staff' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'signin' | null>(null);
 
-  const DEMO_ACCOUNTS = [
-    { label: 'Admin (Nihal)', email: 'nihal@company.com', password: 'admin123', role: 'Admin' as const },
-    { label: 'Staff 1 (Anu Sree)', email: 'anu@company.com', password: 'staff123', role: 'Staff' as const },
-    { label: 'Staff 2 (Rahul Kumar)', email: 'rahul@company.com', password: 'staff123', role: 'Staff' as const },
+  const STAFF_ACCOUNTS = [
+    { email: 'nihal@company.com', password: 'admin123', role: 'Admin' as const },
+    { email: 'anu@company.com', password: 'staff123', role: 'Staff' as const },
+    { email: 'rahul@company.com', password: 'staff123', role: 'Staff' as const },
   ];
 
   const handleSignIn = (e: React.FormEvent) => {
@@ -38,13 +36,13 @@ export default function LoginPage() {
     setPendingAction('signin');
 
     const normalizedEmail = email.trim().toLowerCase();
-    const matchedAccount = DEMO_ACCOUNTS.find(
+    const matchedAccount = STAFF_ACCOUNTS.find(
       (acc) => acc.email.toLowerCase() === normalizedEmail && acc.password === password
     );
 
     setTimeout(() => {
       if (!matchedAccount) {
-        setAuthError('Invalid email or password. Use one of the demo credentials below.');
+        setAuthError('Invalid email or password.');
         setPendingAction(null);
         return;
       }
@@ -56,20 +54,6 @@ export default function LoginPage() {
 
       setCurrentUser(user);
       if (user.role === 'Admin') {
-        router.push('/dashboard');
-      } else {
-        router.push('/staff/dashboard');
-      }
-    }, 420);
-  };
-
-  const handleQuickDemo = (role: 'Admin' | 'Staff') => {
-    if (pendingAction) return;
-    setPendingAction(role === 'Admin' ? 'admin' : 'staff');
-    setTimeout(() => {
-      const user = staffList.find((s) => s.role === role) || staffList[0];
-      setCurrentUser(user);
-      if (role === 'Admin') {
         router.push('/dashboard');
       } else {
         router.push('/staff/dashboard');
@@ -313,79 +297,6 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
-
-          {/* Understated Demo Access Section */}
-          <footer className="mt-8 pt-6 border-t border-[#EBEDF5] animate-entrance animation-delay-360">
-            <p className="text-xs text-center text-[#73788D] mb-3">
-              Demo preview · Authentication is not connected.
-            </p>
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-              <button
-                type="button"
-                disabled={!!pendingAction}
-                aria-busy={pendingAction === 'admin'}
-                onClick={() => handleQuickDemo('Admin')}
-                className="group flex items-center justify-center gap-1.5 min-h-[44px] h-[44px] px-2 sm:px-3 rounded-[10px] border border-[#EBEDF5] bg-white hover:bg-[#F5F0FF] hover:border-[#D6C2FA] hover:text-[#743CF5] text-[#17182D] text-[11.5px] sm:text-xs font-medium hover:-translate-y-0.5 hover:shadow-2xs active:translate-y-0 active:scale-[0.99] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5]/40 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed disabled:transform-none"
-              >
-                {pendingAction === 'admin' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#743CF5]" aria-hidden="true" />
-                    <span>Connecting...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#743CF5] shrink-0 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
-                    <span className="truncate">Explore Admin Demo</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={!!pendingAction}
-                aria-busy={pendingAction === 'staff'}
-                onClick={() => handleQuickDemo('Staff')}
-                className="group flex items-center justify-center gap-1.5 min-h-[44px] h-[44px] px-2 sm:px-3 rounded-[10px] border border-[#EBEDF5] bg-white hover:bg-[#EFFBF5] hover:border-[#B7ECCF] hover:text-emerald-700 text-[#17182D] text-[11.5px] sm:text-xs font-medium hover:-translate-y-0.5 hover:shadow-2xs active:translate-y-0 active:scale-[0.99] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed disabled:transform-none"
-              >
-                {pendingAction === 'staff' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" aria-hidden="true" />
-                    <span>Connecting...</span>
-                  </>
-                ) : (
-                  <>
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
-                    <span className="truncate">Explore Staff Demo</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Fake Demo Login Credentials */}
-            <div className="mt-4 rounded-[10px] border border-[#EBEDF5] bg-white p-3">
-              <p className="text-[11px] font-semibold text-[#17182D] mb-2">
-                Demo Login Credentials (click to fill):
-              </p>
-              <div className="space-y-1.5">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword(acc.password);
-                      setAuthError(null);
-                    }}
-                    className="w-full flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg bg-[#F8F9FD] hover:bg-[#F5F0FF] border border-transparent hover:border-[#D6C2FA] transition-colors cursor-pointer text-[11px]"
-                  >
-                    <span className="font-semibold text-[#17182D]">{acc.label}</span>
-                    <span className="text-[#73788D] font-mono">
-                      {acc.email} / {acc.password}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </footer>
         </div>
       </main>
     </div>

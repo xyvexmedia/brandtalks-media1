@@ -8,7 +8,6 @@ import {
   Search,
   Bell,
   CheckCircle2,
-  RotateCcw,
   LogOut,
   ChevronDown,
   Sun,
@@ -30,7 +29,6 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
     setCurrentUser,
     staffList,
     notifications,
-    resetToInitialDemo,
     showBackendNotice,
     theme,
     toggleTheme,
@@ -78,12 +76,6 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
           <span className="text-[#CBD5E1] dark:text-[#3B4268]">/</span>
           <span className="font-semibold text-[#17182D] dark:text-[#F3F4F8]">{title || 'Dashboard'}</span>
         </nav>
-
-        {/* Global Demo Alert Pill: visible but visually secondary */}
-        <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8F9FD] dark:bg-[#181D3B] border border-[#EBEDF5] dark:border-[#272E54] text-[11px] font-medium text-[#73788D] dark:text-[#9DA3BF] ml-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#743CF5] dark:bg-[#A65CFF] animate-pulse" />
-          <span>Demo Data • Resets on reload</span>
-        </div>
       </div>
 
       {/* Right controls: Theme Toggle, Search, Notifications, Profile Avatar */}
@@ -241,23 +233,13 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
 
                 {/* Actions */}
                 <div className="p-1 space-y-0.5 text-xs">
-                  <button
-                    onClick={() => {
-                      resetToInitialDemo();
-                      setShowProfileMenu(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-[#1E2347] transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset Demo State</span>
-                  </button>
                   <Link
                     href="/login"
                     onClick={() => setShowProfileMenu(false)}
                     className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out / Switch Demo</span>
+                    <span>Sign Out</span>
                   </Link>
                 </div>
               </div>
