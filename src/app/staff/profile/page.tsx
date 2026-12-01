@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useCrm } from '@/context/CrmContext';
@@ -15,11 +16,13 @@ import {
   CheckSquare,
   Award,
   Sparkles,
+  LogOut,
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function StaffProfilePage() {
-  const { currentUser, staffList, setCurrentUser, leads, clients, tasks } = useCrm();
+  const router = useRouter();
+  const { currentUser, staffList, setCurrentUser, logout, leads, clients, tasks } = useCrm();
 
   const staffId = currentUser.id || 'staff-2';
   const myLeads = leads.filter((l) => l.assignedStaffId === staffId);
@@ -67,6 +70,18 @@ export default function StaffProfilePage() {
               <span className="font-semibold text-emerald-600">Assigned Records Only</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.push('/login');
+            }}
+            className="w-full mt-6 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Log Out</span>
+          </button>
         </div>
 
         {/* Assigned Metrics & Performance */}
