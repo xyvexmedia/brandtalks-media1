@@ -17,17 +17,22 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode = false }) => {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { currentUser, toast, clearToast } = useCrm();
+  const { currentUser, isAuthenticated, authLoaded, toast, clearToast } = useCrm();
 
-  const isUnauthorizedAdminAccess = !isStaffMode && currentUser.role !== 'Admin';
+  const isUnauthorizedAdminAccess = isAuthenticated && !isStaffMode && currentUser.role !== 'Admin';
 
   useEffect(() => {
+    if (!authLoaded) return;
+    if (!isAuthenticated) {
+      router.replace('/login');
+      return;
+    }
     if (isUnauthorizedAdminAccess) {
       router.replace('/staff/dashboard');
     }
-  }, [isUnauthorizedAdminAccess, router]);
+  }, [authLoaded, isAuthenticated, isUnauthorizedAdminAccess, router]);
 
-  if (isUnauthorizedAdminAccess) {
+  if (!authLoaded || !isAuthenticated || isUnauthorizedAdminAccess) {
     return null;
   }
 

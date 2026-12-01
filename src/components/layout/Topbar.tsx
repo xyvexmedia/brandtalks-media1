@@ -27,6 +27,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
   const {
     currentUser,
     setCurrentUser,
+    logout,
     staffList,
     notifications,
     showBackendNotice,
@@ -237,7 +238,10 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
                 <div className="p-1 space-y-0.5 text-xs">
                   <Link
                     href="/login"
-                    onClick={() => setShowProfileMenu(false)}
+                    onClick={() => {
+                      logout();
+                      setShowProfileMenu(false);
+                    }}
                     className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />

@@ -54,6 +54,9 @@ interface ToastNotice {
 interface CrmContextType {
   currentUser: Staff;
   setCurrentUser: (staff: Staff) => void;
+  isAuthenticated: boolean;
+  authLoaded: boolean;
+  logout: () => void;
   staffList: Staff[];
   leads: Lead[];
   clients: Client[];
@@ -138,11 +141,21 @@ function getRandomAvatarBg(name: string): string {
 export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [staffList, setStaffList] = useState<Staff[]>(INITIAL_STAFF);
   const [currentUser, setCurrentUserState] = useState<Staff>(INITIAL_STAFF[0]); // Nihal (Admin)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authLoaded, setAuthLoaded] = useState<boolean>(false);
 
   const setCurrentUser = (staff: Staff) => {
     setCurrentUserState(staff);
+    setIsAuthenticated(true);
     if (typeof window !== 'undefined') {
       localStorage.setItem('crm_current_user_id', staff.id);
+    }
+  };
+
+  const logout = () => {
+    setIsAuthenticated(false);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('crm_current_user_id');
     }
   };
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
@@ -163,8 +176,10 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const initialMatch = INITIAL_STAFF.find((s) => s.id === savedUserId);
       if (initialMatch) {
         setCurrentUserState(initialMatch);
+        setIsAuthenticated(true);
       }
     }
+    setAuthLoaded(true);
 
     async function loadData() {
       try {
@@ -539,6 +554,9 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       value={{
         currentUser,
         setCurrentUser,
+        isAuthenticated,
+        authLoaded,
+        logout,
         staffList,
         leads,
         clients,
