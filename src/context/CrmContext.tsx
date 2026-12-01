@@ -137,7 +137,14 @@ function getRandomAvatarBg(name: string): string {
 
 export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [staffList, setStaffList] = useState<Staff[]>(INITIAL_STAFF);
-  const [currentUser, setCurrentUser] = useState<Staff>(INITIAL_STAFF[0]); // Nihal (Admin)
+  const [currentUser, setCurrentUserState] = useState<Staff>(INITIAL_STAFF[0]); // Nihal (Admin)
+
+  const setCurrentUser = (staff: Staff) => {
+    setCurrentUserState(staff);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('crm_current_user_id', staff.id);
+    }
+  };
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
   const [payments, setPayments] = useState<Payment[]>(INITIAL_PAYMENTS);
@@ -151,13 +158,25 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Load live data from database on mount
   useEffect(() => {
+    const savedUserId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
+    if (savedUserId) {
+      const initialMatch = INITIAL_STAFF.find((s) => s.id === savedUserId);
+      if (initialMatch) {
+        setCurrentUserState(initialMatch);
+      }
+    }
+
     async function loadData() {
       try {
         const res = await getCrmData();
         if (res.success && res.data) {
           if (res.data.staffList?.length) {
             setStaffList(res.data.staffList);
-            setCurrentUser(res.data.staffList[0]);
+            const persistedId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
+            const matchedUser = persistedId
+              ? res.data.staffList.find((s: Staff) => s.id === persistedId)
+              : null;
+            setCurrentUserState(matchedUser || res.data.staffList[0]);
           }
           if (res.data.leads) setLeads(res.data.leads);
           if (res.data.clients) setClients(res.data.clients);

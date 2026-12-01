@@ -159,28 +159,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, isStaffMode =
 
         {/* Workspace Switcher Footer with generous bottom padding and safe-area support */}
         <div className="p-3.5 pb-[max(env(safe-area-inset-bottom),1.75rem)] border-t border-[#1B1E3F] bg-[#090C22]">
-          <div className="text-[10px] font-semibold text-[#8E92BC] uppercase tracking-wider mb-2">
-            Switch Workspace
-          </div>
-          {isStaffMode ? (
-            <Link
-              href="/dashboard"
-              className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#1A1D3D] hover:bg-[#252952] active:scale-95 text-white border border-[#2D3261] transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5] min-h-[42px]"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#C49BFF]" />
-              Switch to Admin Portal
-            </Link>
-          ) : (
-            <Link
-              href="/staff/dashboard"
-              className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#1A1D3D] hover:bg-[#252952] active:scale-95 text-white border border-[#2D3261] transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5] min-h-[42px]"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-              Switch to Staff Portal
-            </Link>
+          {!isStaffMode && (
+            <>
+              <div className="text-[10px] font-semibold text-[#8E92BC] uppercase tracking-wider mb-2">
+                Switch Workspace
+              </div>
+              <Link
+                href="/staff/dashboard"
+                className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#1A1D3D] hover:bg-[#252952] active:scale-95 text-white border border-[#2D3261] transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5] min-h-[42px]"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                Switch to Staff Portal
+              </Link>
+            </>
           )}
 
-          <div className="mt-2 text-[10px] text-[#8E92BC]/70 text-center">
+          <div className={clsx('text-[10px] text-[#8E92BC]/70 text-center', !isStaffMode && 'mt-2')}>
             Brandtalks Media CRM
           </div>
         </div>

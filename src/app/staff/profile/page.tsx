@@ -117,43 +117,35 @@ export default function StaffProfilePage() {
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {staffList.map((staff) => (
-                <button
-                  key={staff.id}
-                  onClick={() => setCurrentUser(staff)}
-                  className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
-                    currentUser.id === staff.id
-                      ? 'border-crm-primary ring-2 ring-crm-primary/20 bg-blue-50/40'
-                      : 'border-crm-border hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${staff.avatarBg}`}
-                    >
-                      {staff.initials}
+              {staffList
+                .filter((staff) => staff.role !== 'Admin')
+                .map((staff) => (
+                  <button
+                    key={staff.id}
+                    onClick={() => setCurrentUser(staff)}
+                    className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
+                      currentUser.id === staff.id
+                        ? 'border-crm-primary ring-2 ring-crm-primary/20 bg-blue-50/40'
+                        : 'border-crm-border hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${staff.avatarBg}`}
+                      >
+                        {staff.initials}
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs text-crm-navy">{staff.name}</div>
+                        <div className="text-[10px] text-crm-slate">{staff.role}</div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="font-bold text-xs text-crm-navy">{staff.name}</div>
-                      <div className="text-[10px] text-crm-slate">{staff.role}</div>
-                    </div>
-                  </div>
 
-                  {currentUser.id === staff.id ? (
-                    <CheckCircle2 className="w-4 h-4 text-crm-primary" />
-                  ) : null}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4 pt-4 border-t border-crm-border flex justify-between items-center text-xs">
-              <Link
-                href="/dashboard"
-                className="font-semibold text-crm-primary hover:underline flex items-center gap-1"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Switch to Admin Workspace →</span>
-              </Link>
+                    {currentUser.id === staff.id ? (
+                      <CheckCircle2 className="w-4 h-4 text-crm-primary" />
+                    ) : null}
+                  </button>
+                ))}
             </div>
           </div>
         </div>

@@ -197,39 +197,41 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
                   </span>
                 </div>
 
-                {/* Role Switcher Demo */}
-                <div className="p-2 border-b border-[#EBEDF5] dark:border-[#23284B]">
-                  <p className="text-[10px] font-bold text-[#73788D] dark:text-[#9DA3BF] uppercase tracking-wider mb-1.5">
-                    Simulate Persona
-                  </p>
-                  <div className="space-y-1">
-                    {staffList.slice(0, 2).map((staff) => (
-                      <button
-                        key={staff.id}
-                        onClick={() => {
-                          setCurrentUser(staff);
-                          setShowProfileMenu(false);
-                          if (staff.role === 'Admin') {
-                            router.push('/dashboard');
-                          } else {
-                            router.push('/staff/dashboard');
-                          }
-                        }}
-                        className={clsx(
-                          'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                          currentUser.id === staff.id
-                            ? 'bg-gradient-to-r from-[#743CF5] to-[#A65CFF] text-white font-bold shadow-xs'
-                            : 'hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8]'
-                        )}
-                      >
-                        <span>{staff.name} ({staff.role})</span>
-                        {currentUser.id === staff.id && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                        )}
-                      </button>
-                    ))}
+                {/* Role Switcher Demo (Admin Portal only) */}
+                {!isStaffMode && currentUser.role === 'Admin' && (
+                  <div className="p-2 border-b border-[#EBEDF5] dark:border-[#23284B]">
+                    <p className="text-[10px] font-bold text-[#73788D] dark:text-[#9DA3BF] uppercase tracking-wider mb-1.5">
+                      Simulate Persona
+                    </p>
+                    <div className="space-y-1">
+                      {staffList.slice(0, 2).map((staff) => (
+                        <button
+                          key={staff.id}
+                          onClick={() => {
+                            setCurrentUser(staff);
+                            setShowProfileMenu(false);
+                            if (staff.role === 'Admin') {
+                              router.push('/dashboard');
+                            } else {
+                              router.push('/staff/dashboard');
+                            }
+                          }}
+                          className={clsx(
+                            'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            currentUser.id === staff.id
+                              ? 'bg-gradient-to-r from-[#743CF5] to-[#A65CFF] text-white font-bold shadow-xs'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8]'
+                          )}
+                        >
+                          <span>{staff.name} ({staff.role})</span>
+                          {currentUser.id === staff.id && (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Actions */}
                 <div className="p-1 space-y-0.5 text-xs">

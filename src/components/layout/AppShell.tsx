@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { BottomNav } from './BottomNav';
@@ -14,8 +15,21 @@ interface AppShellProps {
 }
 
 export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode = false }) => {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { toast, clearToast } = useCrm();
+  const { currentUser, toast, clearToast } = useCrm();
+
+  const isUnauthorizedAdminAccess = !isStaffMode && currentUser.role !== 'Admin';
+
+  useEffect(() => {
+    if (isUnauthorizedAdminAccess) {
+      router.replace('/staff/dashboard');
+    }
+  }, [isUnauthorizedAdminAccess, router]);
+
+  if (isUnauthorizedAdminAccess) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F9FD] dark:bg-[#0B0D1E] text-[#17182D] dark:text-[#F3F4F8] flex transition-colors duration-200">
