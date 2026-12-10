@@ -17,6 +17,7 @@ import {
   requireUser,
   toSafeStaff,
   verifyPassword,
+  shouldUseSecureCookies,
 } from '@/lib/auth';
 import {
   generateBackupCodes,
@@ -216,7 +217,7 @@ export async function login(email: string, password: string) {
       const cookieStore = await cookies();
       cookieStore.set(TWO_FA_CHALLENGE_COOKIE, challengeToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: shouldUseSecureCookies(),
         sameSite: 'lax',
         path: '/',
         expires: expiresAt,

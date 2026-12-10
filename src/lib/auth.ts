@@ -5,6 +5,17 @@ import { prisma } from '@/lib/prisma';
 import type { Role } from '@/types/crm';
 
 export const SESSION_COOKIE_NAME = 'crm_session';
+
+/**
+ * Secure cookies only travel over HTTPS. While the CRM runs on plain HTTP,
+ * set COOKIE_SECURE="false" in .env or browsers drop the login cookie.
+ */
+export function shouldUseSecureCookies(): boolean {
+  const flag = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  if (flag === 'false') return false;
+  if (flag === 'true') return true;
+  return process.env.NODE_ENV === 'production';
+}
 const BCRYPT_COST = 12;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -95,7 +106,7 @@ export async function createSession(staffId: string): Promise<string> {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: shouldUseSecureCookies(),
     sameSite: 'lax',
     path: '/',
     expires: expiresAt,
@@ -213,7 +224,7 @@ export async function destroySession(): Promise<void> {
 
   cookieStore.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: shouldUseSecureCookies(),
     sameSite: 'lax',
     path: '/',
     maxAge: 0,
