@@ -20,6 +20,11 @@ import {
   Activity,
   Sun,
   Moon,
+  Sparkles,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   adminCreateStaff,
@@ -97,6 +102,50 @@ export default function SettingsPage() {
   // Reset Password Form state
   const [resetPwForm, setResetPwForm] = useState({ password: '', confirm: '' });
   const [resetPwError, setResetPwError] = useState<string | null>(null);
+  const [showAddPw, setShowAddPw] = useState(false);
+  const [copiedAddPw, setCopiedAddPw] = useState(false);
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [copiedResetPw, setCopiedResetPw] = useState(false);
+
+  const generateStrongPassword = () => {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const digits = '23456789';
+    const symbols = '!@#$%&*';
+    const all = upper + lower + digits + symbols;
+    const bytes = new Uint32Array(12);
+    window.crypto.getRandomValues(bytes);
+    const chars = [
+      upper[bytes[0] % upper.length],
+      lower[bytes[1] % lower.length],
+      digits[bytes[2] % digits.length],
+      symbols[bytes[3] % symbols.length],
+    ];
+    for (let i = 4; i < 12; i++) {
+      chars.push(all[bytes[i] % all.length]);
+    }
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = bytes[i] % (i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+  };
+
+  const copyPassword = async (value: string, which: 'add' | 'reset') => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (which === 'add') {
+        setCopiedAddPw(true);
+        setTimeout(() => setCopiedAddPw(false), 2000);
+      } else {
+        setCopiedResetPw(true);
+        setTimeout(() => setCopiedResetPw(false), 2000);
+      }
+    } catch {
+      showToast('Copy Failed', 'Could not copy to clipboard.', 'warning');
+    }
+  };
 
   // Activity Log state
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
@@ -729,30 +778,68 @@ export default function SettingsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Initial Password *</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={staffForm.initialPassword}
-                onChange={(e) => setStaffForm({ ...staffForm, initialPassword: e.target.value })}
-                placeholder="Min 8 characters"
-                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
-              />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8]">
+                Initial Password *
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pw = generateStrongPassword();
+                    setStaffForm({ ...staffForm, initialPassword: pw, confirmPassword: pw });
+                    setShowAddPw(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F5F0FF] dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B47EFF] text-[11px] font-semibold hover:opacity-90"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Generate</span>
+                </button>
+                {staffForm.initialPassword && (
+                  <button
+                    type="button"
+                    onClick={() => copyPassword(staffForm.initialPassword, 'add')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-crm-border dark:border-[#23284B] text-[11px] font-semibold text-crm-navy dark:text-[#F3F4F8]"
+                  >
+                    {copiedAddPw ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedAddPw ? 'Copied' : 'Copy'}</span>
+                  </button>
+                )}
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Confirm Password *</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={staffForm.confirmPassword}
-                onChange={(e) => setStaffForm({ ...staffForm, confirmPassword: e.target.value })}
-                placeholder="Re-enter password"
-                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="relative">
+                <input
+                  type={showAddPw ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={staffForm.initialPassword}
+                  onChange={(e) => setStaffForm({ ...staffForm, initialPassword: e.target.value })}
+                  placeholder="Min 8 characters"
+                  className="w-full pl-3 pr-9 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAddPw(!showAddPw)}
+                  aria-label={showAddPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-crm-slate hover:text-crm-navy"
+                >
+                  {showAddPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              <div>
+                <input
+                  type={showAddPw ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={staffForm.confirmPassword}
+                  onChange={(e) => setStaffForm({ ...staffForm, confirmPassword: e.target.value })}
+                  placeholder="Confirm password"
+                  className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+                />
+              </div>
             </div>
           </div>
 
@@ -863,20 +950,56 @@ export default function SettingsPage() {
       >
         <form onSubmit={handleResetPassword} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">New Password (min 8 chars) *</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={resetPwForm.password}
-              onChange={(e) => setResetPwForm({ ...resetPwForm, password: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
-            />
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8]">New Password (min 8 chars) *</label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pw = generateStrongPassword();
+                    setResetPwForm({ password: pw, confirm: pw });
+                    setShowResetPw(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F5F0FF] dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B47EFF] text-[11px] font-semibold hover:opacity-90"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Generate</span>
+                </button>
+                {resetPwForm.password && (
+                  <button
+                    type="button"
+                    onClick={() => copyPassword(resetPwForm.password, 'reset')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-crm-border dark:border-[#23284B] text-[11px] font-semibold text-crm-navy dark:text-[#F3F4F8]"
+                  >
+                    {copiedResetPw ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedResetPw ? 'Copied' : 'Copy'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="relative">
+              <input
+                type={showResetPw ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={resetPwForm.password}
+                onChange={(e) => setResetPwForm({ ...resetPwForm, password: e.target.value })}
+                className="w-full pl-3 pr-9 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPw(!showResetPw)}
+                aria-label={showResetPw ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-crm-slate hover:text-crm-navy"
+              >
+                {showResetPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Confirm Password *</label>
             <input
-              type="password"
+              type={showResetPw ? 'text' : 'password'}
               required
               minLength={8}
               value={resetPwForm.confirm}
