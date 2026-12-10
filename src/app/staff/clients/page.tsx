@@ -68,10 +68,10 @@ function StaffClientsContent() {
     totalProjectAmount: '' as string | number,
     advanceAmount: '' as string | number,
     projectDueDate: '',
-    address: 'Calicut, Kerala, India',
+    address: '',
   });
 
-  const staffId = currentUser.id || 'staff-2';
+  const staffId = currentUser.id;
   const myAssignedClients = useMemo(() => {
     return clients.filter((c) => c.assignedStaffId === staffId);
   }, [clients, staffId]);
@@ -147,7 +147,7 @@ function parseClientDueDate(dateStr?: string): number {
       totalProjectAmount: '',
       advanceAmount: '',
       projectDueDate: '',
-      address: 'Calicut, Kerala, India',
+      address: '',
     });
   };
 

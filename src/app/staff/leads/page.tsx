@@ -52,9 +52,15 @@ function StaffLeadsContent() {
     }
   }, [searchParams]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [editingLeadValue, setEditingLeadValue] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
+
+  const activeSelectedLead = useMemo(() => {
+    if (!selectedLead) return null;
+    return leads.find((l) => l.id === selectedLead.id) || selectedLead;
+  }, [leads, selectedLead]);
 
   // New Note / FollowUp input state
   const [newNoteContent, setNewNoteContent] = useState('');
@@ -68,8 +74,8 @@ function StaffLeadsContent() {
     email: '',
     phone: '',
     status: 'New' as LeadStatus,
-    value: 50000,
-    source: 'Website',
+    value: '',
+    source: '',
   });
 
   // Only leads assigned to current staff user
@@ -111,12 +117,13 @@ function StaffLeadsContent() {
     currentPage * pageSize
   );
 
-  const handleCreateLead = (e: React.FormEvent) => {
+  const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadForm.name || !leadForm.company) return;
-    addLead({
+    await addLead({
       ...leadForm,
       assignedStaffId: staffId,
+      value: leadForm.value === '' ? 0 : Number(leadForm.value),
     });
     setIsAddModalOpen(false);
     setLeadForm({
@@ -125,28 +132,28 @@ function StaffLeadsContent() {
       email: '',
       phone: '',
       status: 'New',
-      value: 50000,
-      source: 'Website',
+      value: '',
+      source: '',
     });
   };
 
-  const handleAddNote = (e: React.FormEvent) => {
+  const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLead || !newNoteContent.trim()) return;
-    addLeadNote(selectedLead.id, newNoteContent.trim());
+    if (!activeSelectedLead || !newNoteContent.trim()) return;
+    await addLeadNote(activeSelectedLead.id, newNoteContent.trim());
     setNewNoteContent('');
-    const updated = leads.find((l) => l.id === selectedLead.id);
-    if (updated) setSelectedLead({ ...updated });
   };
 
-  const handleAddFollowUp = (e: React.FormEvent) => {
+  const handleAddFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLead || !newFollowUpTitle.trim()) return;
-    addLeadFollowUp(selectedLead.id, newFollowUpTitle.trim(), newFollowUpDate || 'Next week');
+    if (!activeSelectedLead || !newFollowUpTitle.trim()) return;
+    await addLeadFollowUp(
+      activeSelectedLead.id,
+      newFollowUpTitle.trim(),
+      newFollowUpDate || new Date().toISOString().slice(0, 10)
+    );
     setNewFollowUpTitle('');
     setNewFollowUpDate('');
-    const updated = leads.find((l) => l.id === selectedLead.id);
-    if (updated) setSelectedLead({ ...updated });
   };
 
   const columns: Column<Lead>[] = [
@@ -446,10 +453,9 @@ function StaffLeadsContent() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Phone Number *</label>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Phone Number</label>
               <input
                 type="tel"
-                required
                 value={leadForm.phone}
                 onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })}
                 placeholder="+91 98765 00000"
@@ -468,7 +474,19 @@ function StaffLeadsContent() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Value (₹)</label>
+              <input
+                type="number"
+                min={0}
+                max={100000000}
+                value={leadForm.value}
+                onChange={(e) => setLeadForm({ ...leadForm, value: e.target.value })}
+                placeholder="0"
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
             <div>
               <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Status</label>
               <select
@@ -478,6 +496,7 @@ function StaffLeadsContent() {
               >
                 <option value="New">New</option>
                 <option value="Contacted">Contacted</option>
+                <option value="Interested">Interested</option>
                 <option value="Follow Up">Follow Up</option>
                 <option value="Not Interested">Not Interested</option>
                 <option value="Success">Success</option>
@@ -490,6 +509,7 @@ function StaffLeadsContent() {
                 onChange={(e) => setLeadForm({ ...leadForm, source: e.target.value })}
                 className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
               >
+                <option value="">Select source...</option>
                 <option value="Website">Website</option>
                 <option value="Social">Social</option>
                 <option value="Referral">Referral</option>
@@ -518,32 +538,63 @@ function StaffLeadsContent() {
       </FormDialog>
 
       {/* Lead Detail View Modal */}
-      {selectedLead && (
+      {activeSelectedLead && (
         <FormDialog
-          isOpen={!!selectedLead}
+          isOpen={!!activeSelectedLead}
           onClose={() => setSelectedLead(null)}
-          title={selectedLead.name}
-          subtitle={`${selectedLead.company} • Added on ${selectedLead.date}`}
+          title={activeSelectedLead.name}
+          subtitle={`${activeSelectedLead.company} • Added on ${activeSelectedLead.date}`}
           maxWidth="lg"
         >
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-3 p-3 bg-slate-50 dark:bg-[#171B36] rounded-xl border border-crm-border dark:border-[#23284B] text-xs">
               <div className="flex items-center gap-1.5 text-crm-slate dark:text-[#9DA3BF]">
                 <LeadStatusDropdown
-                  status={selectedLead.status}
+                  status={activeSelectedLead.status}
                   onChange={(newStatus) => {
-                    updateLead(selectedLead.id, { status: newStatus });
-                    setSelectedLead({ ...selectedLead, status: newStatus });
+                    updateLead(activeSelectedLead.id, { status: newStatus });
                   }}
                 />
               </div>
               <div className="flex items-center gap-1 text-crm-navy dark:text-[#F3F4F8] font-medium">
                 <Mail className="w-3.5 h-3.5 text-crm-slate dark:text-[#9DA3BF]" />
-                <a href={`mailto:${selectedLead.email}`} className="hover:underline">{selectedLead.email}</a>
+                {activeSelectedLead.email ? (
+                  <a href={`mailto:${activeSelectedLead.email}`} className="hover:underline">{activeSelectedLead.email}</a>
+                ) : (
+                  <span className="text-crm-slate">—</span>
+                )}
               </div>
               <div className="flex items-center gap-1 text-crm-navy dark:text-[#F3F4F8] font-medium">
                 <Phone className="w-3.5 h-3.5 text-crm-slate dark:text-[#9DA3BF]" />
-                <span>{selectedLead.phone}</span>
+                <span>{activeSelectedLead.phone || '—'}</span>
+              </div>
+            </div>
+
+            {/* Editable Deal Value */}
+            <div className="flex items-center justify-between p-3 border border-crm-border dark:border-[#23284B] rounded-xl text-xs">
+              <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">Deal Value (₹):</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  value={editingLeadValue !== '' ? editingLeadValue : String(activeSelectedLead.value ?? 0)}
+                  onChange={(e) => setEditingLeadValue(e.target.value)}
+                  className="w-32 px-2.5 py-1.5 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const raw = editingLeadValue !== '' ? editingLeadValue : String(activeSelectedLead.value ?? 0);
+                    const num = raw === '' ? 0 : Number(raw);
+                    if (!Number.isNaN(num) && num >= 0) {
+                      updateLead(activeSelectedLead.id, { value: num });
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-crm-primary hover:bg-crm-primaryHover text-white font-semibold rounded-lg"
+                >
+                  Save Value
+                </button>
               </div>
             </div>
 
@@ -551,16 +602,15 @@ function StaffLeadsContent() {
             <div className="flex items-center justify-between p-3 border border-crm-border dark:border-[#23284B] rounded-xl">
               <span className="text-xs font-semibold text-crm-navy dark:text-[#F3F4F8]">Change Stage:</span>
               <div className="flex items-center gap-1.5 flex-wrap">
-                {(['New', 'Contacted', 'Follow Up', 'Not Interested', 'Success'] as LeadStatus[]).map((st) => (
+                {(['New', 'Contacted', 'Interested', 'Follow Up', 'Not Interested', 'Success'] as LeadStatus[]).map((st) => (
                   <button
                     key={st}
                     onClick={() => {
-                      updateLead(selectedLead.id, { status: st });
-                      setSelectedLead({ ...selectedLead, status: st });
+                      updateLead(activeSelectedLead.id, { status: st });
                     }}
                     className={clsx(
                       'px-2.5 py-1 text-xs rounded-md font-medium border transition-all',
-                      selectedLead.status === st
+                      activeSelectedLead.status === st
                         ? 'bg-crm-primary text-white border-crm-primary'
                         : 'bg-white dark:bg-[#171B36] text-crm-slate dark:text-[#9DA3BF] border-crm-border dark:border-[#23284B] hover:bg-slate-50 dark:hover:bg-[#23284B]'
                     )}
@@ -575,7 +625,7 @@ function StaffLeadsContent() {
             <div>
               <h4 className="text-xs font-bold text-crm-navy dark:text-[#F3F4F8] uppercase tracking-wider mb-2 flex items-center gap-1.5">
                 <MessageSquare className="w-3.5 h-3.5 text-crm-primary dark:text-[#B47EFF]" />
-                Lead Progress Notes ({selectedLead.notes.length})
+                Lead Progress Notes ({activeSelectedLead.notes.length})
               </h4>
 
               <form onSubmit={handleAddNote} className="flex gap-2 mb-3">
@@ -596,10 +646,10 @@ function StaffLeadsContent() {
               </form>
 
               <div className="space-y-2 max-h-40 overflow-y-auto">
-                {selectedLead.notes.length === 0 ? (
+                {activeSelectedLead.notes.length === 0 ? (
                   <p className="text-xs text-crm-slate dark:text-[#9DA3BF] italic">No notes recorded yet.</p>
                 ) : (
-                  selectedLead.notes.map((note) => (
+                  activeSelectedLead.notes.map((note) => (
                     <div key={note.id} className="p-2.5 bg-slate-50 dark:bg-[#171B36] rounded-lg text-xs border border-slate-100 dark:border-[#23284B]">
                       <div className="flex items-center justify-between text-[11px] text-crm-slate dark:text-[#9DA3BF] mb-1">
                         <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">{note.author}</span>
@@ -616,7 +666,7 @@ function StaffLeadsContent() {
             <div>
               <h4 className="text-xs font-bold text-crm-navy dark:text-[#F3F4F8] uppercase tracking-wider mb-2 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                Follow-ups ({selectedLead.followUps.length})
+                Follow-ups ({activeSelectedLead.followUps.length})
               </h4>
 
               <form onSubmit={handleAddFollowUp} className="flex gap-2 mb-3">
@@ -628,11 +678,10 @@ function StaffLeadsContent() {
                   className="flex-1 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
                 />
                 <input
-                  type="text"
+                  type="date"
                   value={newFollowUpDate}
                   onChange={(e) => setNewFollowUpDate(e.target.value)}
-                  placeholder="Due date..."
-                  className="w-28 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
+                  className="w-36 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
                 />
                 <button
                   type="submit"
@@ -643,7 +692,7 @@ function StaffLeadsContent() {
               </form>
 
               <div className="space-y-2 max-h-40 overflow-y-auto">
-                {selectedLead.followUps.map((fu) => (
+                {activeSelectedLead.followUps.map((fu) => (
                   <div
                     key={fu.id}
                     className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-[#171B36] rounded-lg text-xs border border-slate-100 dark:border-[#23284B]"
@@ -653,13 +702,7 @@ function StaffLeadsContent() {
                         type="checkbox"
                         checked={fu.completed}
                         onChange={() => {
-                          toggleLeadFollowUp(selectedLead.id, fu.id);
-                          setSelectedLead({
-                            ...selectedLead,
-                            followUps: selectedLead.followUps.map((f) =>
-                              f.id === fu.id ? { ...f, completed: !f.completed } : f
-                            ),
-                          });
+                          toggleLeadFollowUp(activeSelectedLead.id, fu.id);
                         }}
                         className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-crm-primary"
                       />

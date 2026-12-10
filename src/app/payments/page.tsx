@@ -45,7 +45,7 @@ export default function PaymentsPage() {
     status: 'Paid' as PaymentStatus,
     date: '',
     dueDate: '',
-    assignedStaffId: 'staff-2',
+    assignedStaffId: '',
   });
 
   // Delete Payment State
@@ -89,7 +89,7 @@ export default function PaymentsPage() {
     status: 'Paid' as PaymentStatus,
     date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    assignedStaffId: 'staff-2',
+    assignedStaffId: '',
   });
 
   // Filtered payments
@@ -122,7 +122,7 @@ export default function PaymentsPage() {
       status: 'Paid',
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      assignedStaffId: 'staff-2',
+      assignedStaffId: '',
     });
   };
 
@@ -135,7 +135,7 @@ export default function PaymentsPage() {
       status: payment.status,
       date: payment.date,
       dueDate: payment.dueDate,
-      assignedStaffId: payment.assignedStaffId || 'staff-2',
+      assignedStaffId: payment.assignedStaffId || '',
     });
   };
 

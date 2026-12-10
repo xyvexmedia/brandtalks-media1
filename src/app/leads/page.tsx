@@ -28,15 +28,19 @@ import {
   UserCheck,
   ArrowUpDown,
   TrendingUp,
+  Trash2,
+  AlertCircle,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
 export default function LeadsPage() {
   const {
+    currentUser,
     leads,
     staffList,
     addLead,
     updateLead,
+    deleteLead,
     addLeadNote,
     addLeadFollowUp,
     toggleLeadFollowUp,
@@ -49,9 +53,16 @@ export default function LeadsPage() {
     'DATE_DESC' | 'DATE_ASC' | 'STAFF_ASC' | 'STAFF_DESC' | 'NAME_ASC' | 'VALUE_DESC' | 'VALUE_ASC'
   >('DATE_DESC');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
+  const [editingLeadValue, setEditingLeadValue] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
+
+  const activeSelectedLead = useMemo(() => {
+    if (!selectedLead) return null;
+    return leads.find((l) => l.id === selectedLead.id) || selectedLead;
+  }, [leads, selectedLead]);
 
   // New Note / FollowUp input state
   const [newNoteContent, setNewNoteContent] = useState('');
@@ -65,9 +76,9 @@ export default function LeadsPage() {
     email: '',
     phone: '',
     status: 'New' as LeadStatus,
-    assignedStaffId: staffList[0]?.id || 'staff-1',
-    value: 50000,
-    source: 'Website',
+    assignedStaffId: staffList[0]?.id || '',
+    value: '',
+    source: '',
   });
 
   // Calculate selected staff object and metrics
@@ -165,10 +176,14 @@ export default function LeadsPage() {
     currentPage * pageSize
   );
 
-  const handleCreateLead = (e: React.FormEvent) => {
+  const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadForm.name || !leadForm.company) return;
-    addLead(leadForm);
+    await addLead({
+      ...leadForm,
+      assignedStaffId: leadForm.assignedStaffId || staffList[0]?.id || currentUser.id,
+      value: leadForm.value === '' ? 0 : Number(leadForm.value),
+    });
     setIsAddModalOpen(false);
     setLeadForm({
       name: '',
@@ -176,30 +191,37 @@ export default function LeadsPage() {
       email: '',
       phone: '',
       status: 'New',
-      assignedStaffId: staffList[0]?.id || 'staff-1',
-      value: 50000,
-      source: 'Website',
+      assignedStaffId: staffList[0]?.id || '',
+      value: '',
+      source: '',
     });
   };
 
-  const handleAddNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedLead || !newNoteContent.trim()) return;
-    addLeadNote(selectedLead.id, newNoteContent.trim());
-    setNewNoteContent('');
-    // refresh selected lead reference
-    const updated = leads.find((l) => l.id === selectedLead.id);
-    if (updated) setSelectedLead({ ...updated });
+  const handleConfirmDeleteLead = async () => {
+    if (!leadToDelete) return;
+    const id = leadToDelete.id;
+    setLeadToDelete(null);
+    if (selectedLead?.id === id) setSelectedLead(null);
+    await deleteLead(id);
   };
 
-  const handleAddFollowUp = (e: React.FormEvent) => {
+  const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLead || !newFollowUpTitle.trim()) return;
-    addLeadFollowUp(selectedLead.id, newFollowUpTitle.trim(), newFollowUpDate || 'Next week');
+    if (!activeSelectedLead || !newNoteContent.trim()) return;
+    await addLeadNote(activeSelectedLead.id, newNoteContent.trim());
+    setNewNoteContent('');
+  };
+
+  const handleAddFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSelectedLead || !newFollowUpTitle.trim()) return;
+    await addLeadFollowUp(
+      activeSelectedLead.id,
+      newFollowUpTitle.trim(),
+      newFollowUpDate || new Date().toISOString().slice(0, 10)
+    );
     setNewFollowUpTitle('');
     setNewFollowUpDate('');
-    const updated = leads.find((l) => l.id === selectedLead.id);
-    if (updated) setSelectedLead({ ...updated });
   };
 
   const columns: Column<Lead>[] = [
@@ -321,17 +343,32 @@ export default function LeadsPage() {
     },
     {
       header: '',
-      headerClassName: 'w-10 text-right',
+      headerClassName: 'w-20 text-right',
       cell: (lead) => (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedLead(lead);
-          }}
-          className="p-1 rounded-md text-crm-slate dark:text-[#9DA3BF] hover:text-crm-navy dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors"
-        >
-          <MoreVertical className="w-4 h-4" />
-        </button>
+        <div className="inline-flex items-center justify-end gap-1">
+          {currentUser.role === 'Admin' && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setLeadToDelete(lead);
+              }}
+              title="Delete lead"
+              className="p-1.5 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedLead(lead);
+              setEditingLeadValue(String(lead.value ?? 0));
+            }}
+            className="p-1 rounded-md text-crm-slate dark:text-[#9DA3BF] hover:text-crm-navy dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors"
+          >
+            <MoreVertical className="w-4 h-4" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -681,10 +718,9 @@ export default function LeadsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Phone Number *</label>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Phone Number</label>
               <input
                 type="tel"
-                required
                 value={leadForm.phone}
                 onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })}
                 placeholder="+91 98765 00000"
@@ -703,7 +739,37 @@ export default function LeadsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Value (₹)</label>
+              <input
+                type="number"
+                min={0}
+                max={100000000}
+                value={leadForm.value}
+                onChange={(e) => setLeadForm({ ...leadForm, value: e.target.value })}
+                placeholder="0"
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Lead Source</label>
+              <select
+                value={leadForm.source}
+                onChange={(e) => setLeadForm({ ...leadForm, source: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg focus:outline-none focus:ring-2 focus:ring-crm-primary/20 bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              >
+                <option value="">Select source...</option>
+                <option value="Website">Website</option>
+                <option value="Social">Social</option>
+                <option value="Referral">Referral</option>
+                <option value="Ads">Ads</option>
+                <option value="Others">Others</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Status</label>
               <select
@@ -713,6 +779,7 @@ export default function LeadsPage() {
               >
                 <option value="New">New</option>
                 <option value="Contacted">Contacted</option>
+                <option value="Interested">Interested</option>
                 <option value="Follow Up">Follow Up</option>
                 <option value="Not Interested">Not Interested</option>
                 <option value="Success">Success</option>
@@ -730,20 +797,6 @@ export default function LeadsPage() {
                     {s.name} ({s.role})
                   </option>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Lead Source</label>
-              <select
-                value={leadForm.source}
-                onChange={(e) => setLeadForm({ ...leadForm, source: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg focus:outline-none focus:ring-2 focus:ring-crm-primary/20 bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
-              >
-                <option value="Website">Website</option>
-                <option value="Social">Social</option>
-                <option value="Referral">Referral</option>
-                <option value="Ads">Ads</option>
-                <option value="Others">Others</option>
               </select>
             </div>
           </div>
@@ -767,12 +820,12 @@ export default function LeadsPage() {
       </FormDialog>
 
       {/* Lead Detail Modal with Notes and Follow-ups */}
-      {selectedLead && (
+      {activeSelectedLead && (
         <FormDialog
-          isOpen={!!selectedLead}
+          isOpen={!!activeSelectedLead}
           onClose={() => setSelectedLead(null)}
-          title={selectedLead.name}
-          subtitle={`${selectedLead.company} • Added on ${selectedLead.date}`}
+          title={activeSelectedLead.name}
+          subtitle={`${activeSelectedLead.company} • Added on ${activeSelectedLead.date}`}
           maxWidth="lg"
         >
           <div className="space-y-6">
@@ -780,23 +833,63 @@ export default function LeadsPage() {
             <div className="flex flex-wrap items-center gap-3 p-3 bg-slate-50 dark:bg-[#171B36] rounded-xl border border-crm-border dark:border-[#23284B] text-xs">
               <div className="flex items-center gap-1.5 text-crm-slate dark:text-[#9DA3BF]">
                 <LeadStatusDropdown
-                  status={selectedLead.status}
+                  status={activeSelectedLead.status}
                   onChange={(newStatus) => {
-                    updateLead(selectedLead.id, { status: newStatus });
-                    setSelectedLead({ ...selectedLead, status: newStatus });
+                    updateLead(activeSelectedLead.id, { status: newStatus });
                   }}
                 />
               </div>
               <div className="flex items-center gap-1 text-crm-navy dark:text-[#F3F4F8] font-medium">
                 <Mail className="w-3.5 h-3.5 text-crm-slate dark:text-[#9DA3BF]" />
-                <a href={`mailto:${selectedLead.email}`} className="hover:underline">{selectedLead.email}</a>
+                {activeSelectedLead.email ? (
+                  <a href={`mailto:${activeSelectedLead.email}`} className="hover:underline">{activeSelectedLead.email}</a>
+                ) : (
+                  <span className="text-crm-slate">—</span>
+                )}
               </div>
               <div className="flex items-center gap-1 text-crm-navy dark:text-[#F3F4F8] font-medium">
                 <Phone className="w-3.5 h-3.5 text-crm-slate dark:text-[#9DA3BF]" />
-                <span>{selectedLead.phone}</span>
+                <span>{activeSelectedLead.phone || '—'}</span>
               </div>
-              <div className="ml-auto text-crm-slate dark:text-[#9DA3BF]">
-                Source: <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">{selectedLead.source}</span>
+              <div className="ml-auto flex items-center gap-2 text-crm-slate dark:text-[#9DA3BF]">
+                <span>Source: <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">{activeSelectedLead.source || '—'}</span></span>
+                {currentUser.role === 'Admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setLeadToDelete(activeSelectedLead)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 font-semibold"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Editable Deal Value */}
+            <div className="flex items-center justify-between p-3 border border-crm-border dark:border-[#23284B] rounded-xl text-xs">
+              <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">Deal Value (₹):</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  value={editingLeadValue}
+                  onChange={(e) => setEditingLeadValue(e.target.value)}
+                  className="w-32 px-2.5 py-1.5 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const num = editingLeadValue === '' ? 0 : Number(editingLeadValue);
+                    if (!Number.isNaN(num) && num >= 0) {
+                      updateLead(activeSelectedLead.id, { value: num });
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-crm-primary hover:bg-crm-primaryHover text-white font-semibold rounded-lg"
+                >
+                  Save Value
+                </button>
               </div>
             </div>
 
@@ -804,16 +897,15 @@ export default function LeadsPage() {
             <div className="flex items-center justify-between p-3 border border-crm-border dark:border-[#23284B] rounded-xl">
               <span className="text-xs font-semibold text-crm-navy dark:text-[#F3F4F8]">Change Stage:</span>
               <div className="flex items-center gap-1.5 flex-wrap">
-                {(['New', 'Contacted', 'Follow Up', 'Not Interested', 'Success'] as LeadStatus[]).map((st) => (
+                {(['New', 'Contacted', 'Interested', 'Follow Up', 'Not Interested', 'Success'] as LeadStatus[]).map((st) => (
                   <button
                     key={st}
                     onClick={() => {
-                      updateLead(selectedLead.id, { status: st });
-                      setSelectedLead({ ...selectedLead, status: st });
+                      updateLead(activeSelectedLead.id, { status: st });
                     }}
                     className={clsx(
                       'px-2.5 py-1 text-xs rounded-md font-medium border transition-all',
-                      selectedLead.status === st
+                      activeSelectedLead.status === st
                         ? 'bg-crm-primary text-white border-crm-primary'
                         : 'bg-white dark:bg-[#171B36] text-crm-slate dark:text-[#9DA3BF] border-crm-border dark:border-[#23284B] hover:bg-slate-50 dark:hover:bg-[#1C2142]'
                     )}
@@ -829,7 +921,7 @@ export default function LeadsPage() {
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-xs font-bold text-crm-navy dark:text-[#F3F4F8] uppercase tracking-wider flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-crm-primary dark:text-[#B47EFF]" />
-                  Activity Notes ({selectedLead.notes.length})
+                  Activity Notes ({activeSelectedLead.notes.length})
                 </h4>
               </div>
 
@@ -853,10 +945,10 @@ export default function LeadsPage() {
 
               {/* Notes list */}
               <div className="space-y-2 max-h-40 overflow-y-auto">
-                {selectedLead.notes.length === 0 ? (
+                {activeSelectedLead.notes.length === 0 ? (
                   <p className="text-xs text-crm-slate dark:text-[#9DA3BF] italic">No notes recorded yet.</p>
                 ) : (
-                  selectedLead.notes.map((note) => (
+                  activeSelectedLead.notes.map((note) => (
                     <div key={note.id} className="p-2.5 bg-slate-50 dark:bg-[#171B36] rounded-lg text-xs border border-slate-100 dark:border-[#23284B]">
                       <div className="flex items-center justify-between text-[11px] text-crm-slate dark:text-[#9DA3BF] mb-1">
                         <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">{note.author}</span>
@@ -874,7 +966,7 @@ export default function LeadsPage() {
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-xs font-bold text-crm-navy dark:text-[#F3F4F8] uppercase tracking-wider flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  Scheduled Follow-ups ({selectedLead.followUps.length})
+                  Scheduled Follow-ups ({activeSelectedLead.followUps.length})
                 </h4>
               </div>
 
@@ -888,11 +980,10 @@ export default function LeadsPage() {
                   className="flex-1 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
                 />
                 <input
-                  type="text"
+                  type="date"
                   value={newFollowUpDate}
                   onChange={(e) => setNewFollowUpDate(e.target.value)}
-                  placeholder="Due date (e.g. Oct 24)"
-                  className="w-32 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
+                  className="w-36 px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
                 />
                 <button
                   type="submit"
@@ -904,10 +995,10 @@ export default function LeadsPage() {
 
               {/* Follow-up Items */}
               <div className="space-y-2 max-h-40 overflow-y-auto">
-                {selectedLead.followUps.length === 0 ? (
+                {activeSelectedLead.followUps.length === 0 ? (
                   <p className="text-xs text-crm-slate dark:text-[#9DA3BF] italic">No pending follow-ups.</p>
                 ) : (
-                  selectedLead.followUps.map((fu) => (
+                  activeSelectedLead.followUps.map((fu) => (
                     <div
                       key={fu.id}
                       className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-[#171B36] rounded-lg text-xs border border-slate-100 dark:border-[#23284B]"
@@ -917,13 +1008,7 @@ export default function LeadsPage() {
                           type="checkbox"
                           checked={fu.completed}
                           onChange={() => {
-                            toggleLeadFollowUp(selectedLead.id, fu.id);
-                            setSelectedLead({
-                              ...selectedLead,
-                              followUps: selectedLead.followUps.map((f) =>
-                                f.id === fu.id ? { ...f, completed: !f.completed } : f
-                              ),
-                            });
+                            toggleLeadFollowUp(activeSelectedLead.id, fu.id);
                           }}
                           className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-crm-primary focus:ring-crm-primary/20 bg-white dark:bg-[#12152B]"
                         />
@@ -940,6 +1025,41 @@ export default function LeadsPage() {
           </div>
         </FormDialog>
       )}
+
+      {/* Delete Lead Confirmation Modal */}
+      <FormDialog
+        isOpen={!!leadToDelete}
+        onClose={() => setLeadToDelete(null)}
+        title="Confirm Delete Lead"
+        subtitle="This action will permanently delete the lead and all its notes and follow-ups."
+      >
+        {leadToDelete && (
+          <div className="space-y-4">
+            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-xl p-4 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-900 dark:text-rose-200 leading-relaxed">
+                Are you sure you want to delete lead <strong className="font-bold">{leadToDelete.name}</strong> ({leadToDelete.company})?
+              </div>
+            </div>
+            <div className="pt-2 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLeadToDelete(null)}
+                className="px-4 py-2 border border-crm-border dark:border-[#23284B] text-xs font-semibold rounded-lg text-crm-slate dark:text-[#9DA3BF] hover:bg-slate-50 dark:hover:bg-[#1C2142]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteLead}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+              >
+                Delete Lead
+              </button>
+            </div>
+          </div>
+        )}
+      </FormDialog>
     </AppShell>
   );
 }
