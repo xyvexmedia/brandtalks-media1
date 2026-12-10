@@ -223,3 +223,68 @@ div[data-nextjs-toast] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ========================================================= */
+/* MOBILE (<1024px): Obsidian Neon Theme across all CRM pages */
+/* Matches the /dashboard mobile color palette & structure    */
+/* ========================================================= */
+@media (max-width: 1023px) {
+  .crm-mobile-obsidian .bg-white {
+    background-color: #12151C !important;
+  }
+
+  .crm-mobile-obsidian [class*="bg-slate-50"],
+  .crm-mobile-obsidian [class*="bg-[#F8F9FD]"] {
+    background-color: #161A24 !important;
+  }
+
+  .crm-mobile-obsidian [class*="bg-slate-100"] {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+  }
+
+  .crm-mobile-obsidian [class*="border-crm-border"],
+  .crm-mobile-obsidian [class*="border-[#EBEDF5]"],
+  .crm-mobile-obsidian [class*="border-slate-100"],
+  .crm-mobile-obsidian [class*="border-slate-200"] {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .crm-mobile-obsidian [class*="divide-crm-border"],
+  .crm-mobile-obsidian [class*="divide-[#EBEDF5]"],
+  .crm-mobile-obsidian [class*="divide-slate-100"] {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .crm-mobile-obsidian .text-crm-navy,
+  .crm-mobile-obsidian [class*="text-[#17182D]"] {
+    color: #FFFFFF !important;
+  }
+
+  .crm-mobile-obsidian .text-crm-slate,
+  .crm-mobile-obsidian [class*="text-[#73788D]"],
+  .crm-mobile-obsidian [class*="text-[#8E92BC]"] {
+    color: #8E95A5 !important;
+  }
+
+  .crm-mobile-obsidian input,
+  .crm-mobile-obsidian select,
+  .crm-mobile-obsidian textarea {
+    background-color: #161A24 !important;
+    color: #FFFFFF !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .crm-mobile-obsidian input::placeholder,
+  .crm-mobile-obsidian textarea::placeholder {
+    color: #8E95A5 !important;
+  }
+
+  .crm-mobile-obsidian .bg-crm-primary {
+    background-color: #B8F527 !important;
+    color: #080A0F !important;
+  }
+
+  .crm-mobile-obsidian .bg-crm-primary:hover {
+    background-color: #A3E635 !important;
+  }
+}

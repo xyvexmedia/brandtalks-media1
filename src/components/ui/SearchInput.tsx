@@ -17,13 +17,13 @@ export const SearchInput: React.FC<SearchInputProps> = ({
 }) => {
   return (
     <div className={clsx('relative flex items-center w-full sm:max-w-xs', className)}>
-      <Search className="w-4 h-4 text-[#73788D] dark:text-[#9DA3BF] absolute left-3 pointer-events-none" />
+      <Search className="w-4 h-4 text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF] absolute left-3 pointer-events-none" />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-9 pr-8 py-2 bg-white dark:bg-[#12152B] text-xs sm:text-sm text-[#17182D] dark:text-[#F3F4F8] placeholder:text-[#73788D]/70 dark:placeholder:text-[#8E92BC]/60 border border-[#EBEDF5] dark:border-[#23284B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#743CF5]/20 focus:border-[#743CF5] transition-all shadow-2xs"
+        className="w-full pl-9 pr-8 py-2 bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] text-xs sm:text-sm text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8] placeholder:text-[#8E95A5] lg:placeholder:text-[#73788D]/70 lg:dark:placeholder:text-[#8E92BC]/60 border border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B8F527]/25 lg:focus:ring-[#743CF5]/20 focus:border-[#B8F527] lg:focus:border-[#743CF5] transition-all shadow-2xs"
       />
       {value && (
         <button

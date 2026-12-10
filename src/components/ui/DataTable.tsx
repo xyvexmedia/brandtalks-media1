@@ -34,26 +34,26 @@ export function DataTable<T>({
   renderMobileCard,
 }: DataTableProps<T>) {
   return (
-    <div className="bg-white dark:bg-[#12152B] rounded-[16px] border border-[#EBEDF5] dark:border-[#23284B] shadow-2xs overflow-hidden flex flex-col transition-colors duration-200">
+    <div className="bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] rounded-[20px] lg:rounded-[16px] border border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] shadow-2xs overflow-hidden flex flex-col transition-colors duration-200">
       {/* ========================================================= */}
       {/* MOBILE CARDS VIEW (Visible only on <sm screens)           */}
       {/* ========================================================= */}
-      <div className="block sm:hidden divide-y divide-[#EBEDF5] dark:divide-[#23284B]">
+      <div className="block sm:hidden divide-y divide-white/[0.08] lg:divide-[#EBEDF5] lg:dark:divide-[#23284B]">
         {isLoading ? (
-          <div className="p-8 text-center text-[#73788D] dark:text-[#9DA3BF]">
-            <div className="inline-block w-6 h-6 border-2 border-[#743CF5] border-t-transparent rounded-full animate-spin mb-2" />
+          <div className="p-8 text-center text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF]">
+            <div className="inline-block w-6 h-6 border-2 border-[#B8F527] lg:border-[#743CF5] border-t-transparent rounded-full animate-spin mb-2" />
             <p className="text-xs">Loading records...</p>
           </div>
         ) : data.length === 0 ? (
-          <div className="p-8 text-center text-[#73788D] dark:text-[#9DA3BF]">
-            <p className="font-semibold text-xs text-[#17182D] dark:text-[#F3F4F8] mb-1">{emptyMessage}</p>
-            <p className="text-[11px] text-[#73788D] dark:text-[#9DA3BF]">Try adjusting your filters or search terms.</p>
+          <div className="p-8 text-center text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF]">
+            <p className="font-semibold text-xs text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8] mb-1">{emptyMessage}</p>
+            <p className="text-[11px] text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF]">Try adjusting your filters or search terms.</p>
           </div>
         ) : (
           data.map((item, index) => {
             if (renderMobileCard) {
               return (
-                <div key={keyExtractor(item)} className="p-3.5 bg-white dark:bg-[#12152B] hover:bg-[#F5F0FF]/30 dark:hover:bg-[#1C2142]/50 transition-colors">
+                <div key={keyExtractor(item)} className="p-4 bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] hover:bg-white/[0.03] lg:hover:bg-[#F5F0FF]/30 lg:dark:hover:bg-[#1C2142]/50 transition-colors">
                   {renderMobileCard(item, index)}
                 </div>
               );
@@ -63,7 +63,7 @@ export function DataTable<T>({
             return (
               <div
                 key={keyExtractor(item)}
-                className="p-3.5 space-y-2.5 bg-white dark:bg-[#12152B] hover:bg-[#F5F0FF]/30 dark:hover:bg-[#1C2142]/50 transition-colors"
+                className="p-4 space-y-2.5 bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] hover:bg-white/[0.03] lg:hover:bg-[#F5F0FF]/30 lg:dark:hover:bg-[#1C2142]/50 transition-colors"
               >
                 {/* Header row: first 2 meaningful columns */}
                 <div className="flex items-start justify-between gap-2">
@@ -163,10 +163,10 @@ export function DataTable<T>({
       {/* RESPONSIVE PAGINATION FOOTER                              */}
       {/* ========================================================= */}
       {totalPages > 0 && (
-        <div className="px-3.5 sm:px-6 py-3 border-t border-[#EBEDF5] dark:border-[#23284B] flex items-center justify-between gap-3 bg-white dark:bg-[#12152B] transition-colors">
-          <span className="text-xs text-[#73788D] dark:text-[#9DA3BF]">
+        <div className="px-3.5 sm:px-6 py-3 border-t border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] flex items-center justify-between gap-3 bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] transition-colors">
+          <span className="text-xs text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF]">
             <span className="hidden sm:inline">Showing </span>
-            <span className="font-semibold text-[#17182D] dark:text-[#F3F4F8]">{data.length}</span> records
+            <span className="font-semibold text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8]">{data.length}</span> records
           </span>
 
           {/* Mobile pagination: compact Prev / Page X of Y / Next */}
@@ -174,18 +174,18 @@ export function DataTable<T>({
             <button
               onClick={() => onPageChange && onPageChange(Math.max(1, currentPage - 1))}
               disabled={currentPage <= 1}
-              className="p-1.5 rounded-lg border border-[#EBEDF5] dark:border-[#272E54] text-[#73788D] dark:text-[#9DA3BF] hover:bg-slate-50 dark:hover:bg-[#1C2142] disabled:opacity-40 disabled:pointer-events-none transition-colors active:scale-95"
+              className="p-1.5 rounded-lg border border-white/[0.1] text-[#8E95A5] hover:bg-white/[0.06] disabled:opacity-40 disabled:pointer-events-none transition-colors active:scale-95"
               aria-label="Previous Page"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] px-1">
+            <span className="text-xs font-semibold text-white px-1">
               {currentPage} / {totalPages}
             </span>
             <button
               onClick={() => onPageChange && onPageChange(Math.min(totalPages, currentPage + 1))}
               disabled={currentPage >= totalPages}
-              className="p-1.5 rounded-lg border border-[#EBEDF5] dark:border-[#272E54] text-[#73788D] dark:text-[#9DA3BF] hover:bg-slate-50 dark:hover:bg-[#1C2142] disabled:opacity-40 disabled:pointer-events-none transition-colors active:scale-95"
+              className="p-1.5 rounded-lg border border-white/[0.1] text-[#8E95A5] hover:bg-white/[0.06] disabled:opacity-40 disabled:pointer-events-none transition-colors active:scale-95"
               aria-label="Next Page"
             >
               <ChevronRight className="w-4 h-4" />
