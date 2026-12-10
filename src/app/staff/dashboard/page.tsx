@@ -9,6 +9,7 @@ import { LeadStatusDropdown } from '@/components/leads/LeadStatusDropdown';
 import { PaymentStatusDropdown } from '@/components/payments/PaymentStatusDropdown';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { StaffPerformanceChart } from '@/components/charts/StaffPerformanceChart';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { useCrm } from '@/context/CrmContext';
 import { Meeting } from '@/types/crm';
 import {
@@ -51,13 +52,15 @@ export default function StaffDashboardPage() {
     showBackendNotice,
   } = useCrm();
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate, periodLabel } = useDateRangeFilter('all');
+
   // Filter records strictly by the currently logged-in staff member
   const staffId = currentUser.id || 'staff-2';
 
   // 1. Leads assigned to current staff member
   const myLeads = useMemo(() => {
-    return leads.filter((l) => l.assignedStaffId === staffId);
-  }, [leads, staffId]);
+    return leads.filter((l) => l.assignedStaffId === staffId && matchesDate(l.date));
+  }, [leads, staffId, dateFilter]);
 
   // 2. Active Leads with status "Interested"
   const activeLeads = useMemo(() => {
@@ -66,8 +69,8 @@ export default function StaffDashboardPage() {
 
   // 3. Meetings scheduled for this staff member
   const myMeetings = useMemo(() => {
-    return meetings.filter((m) => m.assignedStaffId === staffId);
-  }, [meetings, staffId]);
+    return meetings.filter((m) => m.assignedStaffId === staffId && matchesDate(m.date));
+  }, [meetings, staffId, dateFilter]);
 
   const scheduledMeetings = useMemo(() => {
     return myMeetings.filter((m) => m.status === 'Scheduled');
@@ -75,8 +78,8 @@ export default function StaffDashboardPage() {
 
   // 4. Closed Projects successfully closed by this staff member
   const myProjects = useMemo(() => {
-    return projects.filter((p) => p.assignedStaffId === staffId);
-  }, [projects, staffId]);
+    return projects.filter((p) => p.assignedStaffId === staffId && matchesDate(p.startDate));
+  }, [projects, staffId, dateFilter]);
 
   const closedProjects = useMemo(() => {
     return myProjects.filter((p) => p.status === 'Closed');
@@ -193,15 +196,12 @@ export default function StaffDashboardPage() {
               Staff Portal
             </span>
           </div>
-          <p className="text-xs text-[#525866] mt-0.5">
-            Your personal workspace, scheduled activities, and assigned pipeline
+          <p className="text-xs text-[#525866] dark:text-[#9DA3BF] mt-0.5">
+            {periodLabel} · Your personal workspace, scheduled activities, and assigned pipeline
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#EBEDF5] bg-white text-xs font-semibold text-[#17182D] shadow-2xs self-start sm:self-auto">
-          <CalendarDays className="w-3.5 h-3.5 text-[#743CF5]" />
-          <span>Mon, 20 Oct 2026</span>
-        </div>
+        <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
       </div>
 
       {/* Staff Role Access Notice - Compact */}

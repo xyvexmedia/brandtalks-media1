@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatCard } from '@/components/ui/StatCard';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs } from '@/components/ui/FilterControls';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PaymentStatusDropdown } from '@/components/payments/PaymentStatusDropdown';
@@ -76,6 +77,8 @@ function StaffPaymentsContent() {
     };
   }, [myAssignedPayments]);
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   const filteredPayments = useMemo(() => {
     return myAssignedPayments.filter((p) => {
       const matchesSearch =
@@ -86,9 +89,9 @@ function StaffPaymentsContent() {
       const matchesTab =
         activeStatusTab === 'ALL' || p.status === activeStatusTab;
 
-      return matchesSearch && matchesTab;
+      return matchesSearch && matchesTab && matchesDate(p.date);
     });
-  }, [myAssignedPayments, searchQuery, activeStatusTab]);
+  }, [myAssignedPayments, searchQuery, activeStatusTab, dateFilter]);
 
   return (
     <AppShell title="Payments" isStaffMode={true}>
@@ -177,13 +180,16 @@ function StaffPaymentsContent() {
         />
       </div>
 
-      {/* Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search by invoice number, company, or service..."
-        />
+      {/* Search Bar & Date Filter */}
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by invoice number, company, or service..."
+          />
+        </div>
+        <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
       </div>
 
       {/* Mobile Card List (visible on mobile screens) */}

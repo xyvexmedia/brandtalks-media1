@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatCard } from '@/components/ui/StatCard';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterButton, FilterTabs } from '@/components/ui/FilterControls';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PaymentStatusDropdown } from '@/components/payments/PaymentStatusDropdown';
@@ -92,6 +93,8 @@ export default function PaymentsPage() {
     assignedStaffId: '',
   });
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   // Filtered payments
   const filteredPayments = useMemo(() => {
     return payments.filter((p) => {
@@ -106,9 +109,9 @@ export default function PaymentsPage() {
       const matchesTopTab =
         topTab === 'Overview' ? true : topTab === 'Invoices' ? true : p.status === 'Paid';
 
-      return matchesSearch && matchesStatus && matchesTopTab;
+      return matchesSearch && matchesStatus && matchesTopTab && matchesDate(p.date);
     });
-  }, [payments, searchQuery, statusFilter, topTab]);
+  }, [payments, searchQuery, statusFilter, topTab, dateFilter]);
 
   const handleCreatePayment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,13 +231,16 @@ export default function PaymentsPage() {
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search client, invoice..."
-        />
-        <FilterButton label="Filter" />
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search client, invoice..."
+          />
+          <FilterButton label="Filter" />
+        </div>
+        <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
       </div>
 
       {/* Status Filter Pills */}

@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs, FilterButton } from '@/components/ui/FilterControls';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormDialog } from '@/components/ui/FormDialog';
@@ -50,6 +51,8 @@ export default function TasksPage() {
     };
   }, [tasks]);
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
       const matchesSearch =
@@ -60,9 +63,9 @@ export default function TasksPage() {
       const matchesTab =
         activeStatusTab === 'ALL' || task.status === activeStatusTab;
 
-      return matchesSearch && matchesTab;
+      return matchesSearch && matchesTab && matchesDate(task.dueDate);
     });
-  }, [tasks, searchQuery, activeStatusTab]);
+  }, [tasks, searchQuery, activeStatusTab, dateFilter]);
 
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,13 +159,16 @@ export default function TasksPage() {
       </div>
 
       {/* Search and Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search task title, company..."
-        />
-        <FilterButton label="Filter" />
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search task title, company..."
+          />
+          <FilterButton label="Filter" />
+        </div>
+        <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
       </div>
 
       {/* Tasks List */}

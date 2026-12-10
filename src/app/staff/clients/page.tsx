@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs, FilterButton } from '@/components/ui/FilterControls';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -93,6 +94,8 @@ function parseClientDueDate(dateStr?: string): number {
   return isNaN(time) ? Infinity : time;
 }
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   const filteredClients = useMemo(() => {
     const list = myAssignedClients.filter((client) => {
       const matchesSearch =
@@ -107,7 +110,7 @@ function parseClientDueDate(dateStr?: string): number {
         client.status === activeStatusTab ||
         (activeStatusTab === 'Pending Payment' && client.status === 'Pending');
 
-      return matchesSearch && matchesTab;
+      return matchesSearch && matchesTab && matchesDate(client.joinedDate);
     });
 
     // Closest due company automatically comes first
@@ -119,7 +122,7 @@ function parseClientDueDate(dateStr?: string): number {
       }
       return a.name.localeCompare(b.name);
     });
-  }, [myAssignedClients, searchQuery, activeStatusTab]);
+  }, [myAssignedClients, searchQuery, activeStatusTab, dateFilter]);
 
   const totalPages = Math.ceil(filteredClients.length / pageSize) || 1;
   const paginatedClients = filteredClients.slice(
@@ -307,13 +310,22 @@ function parseClientDueDate(dateStr?: string): number {
       </div>
 
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search my clients..."
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search my clients..."
+          />
+          <FilterButton label="Filter" />
+        </div>
+        <DateRangeFilter
+          value={dateFilter}
+          onChange={(next) => {
+            setDateFilter(next);
+            setCurrentPage(1);
+          }}
         />
-        <FilterButton label="Filter" />
       </div>
 
       {/* Table with Dedicated Mobile Cards */}

@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs, FilterButton } from '@/components/ui/FilterControls';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -96,6 +97,8 @@ function StaffLeadsContent() {
     };
   }, [myAssignedLeads]);
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   const filteredLeads = useMemo(() => {
     return myAssignedLeads.filter((lead) => {
       const matchesSearch =
@@ -107,9 +110,9 @@ function StaffLeadsContent() {
       const matchesTab =
         activeStatusTab === 'ALL' || lead.status === activeStatusTab;
 
-      return matchesSearch && matchesTab;
+      return matchesSearch && matchesTab && matchesDate(lead.date);
     });
-  }, [myAssignedLeads, searchQuery, activeStatusTab]);
+  }, [myAssignedLeads, searchQuery, activeStatusTab, dateFilter]);
 
   const totalPages = Math.ceil(filteredLeads.length / pageSize) || 1;
   const paginatedLeads = filteredLeads.slice(
@@ -324,13 +327,22 @@ function StaffLeadsContent() {
       </div>
 
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search my leads..."
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search my leads..."
+          />
+          <FilterButton label="Filter" />
+        </div>
+        <DateRangeFilter
+          value={dateFilter}
+          onChange={(next) => {
+            setDateFilter(next);
+            setCurrentPage(1);
+          }}
         />
-        <FilterButton label="Filter" />
       </div>
 
       {/* Table with Dedicated Mobile Cards */}

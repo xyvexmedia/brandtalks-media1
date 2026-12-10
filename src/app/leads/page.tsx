@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs, FilterButton } from '@/components/ui/FilterControls';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -122,6 +123,8 @@ export default function LeadsPage() {
     };
   }, [leads]);
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   // Filtered & Sorted leads
   const filteredLeads = useMemo(() => {
     let result = leads.filter((lead) => {
@@ -137,7 +140,7 @@ export default function LeadsPage() {
       const matchesStaff =
         selectedStaff === 'ALL' || lead.assignedStaffId === selectedStaff;
 
-      return matchesSearch && matchesTab && matchesStaff;
+      return matchesSearch && matchesTab && matchesStaff && matchesDate(lead.date);
     });
 
     result.sort((a, b) => {
@@ -168,7 +171,7 @@ export default function LeadsPage() {
     });
 
     return result;
-  }, [leads, searchQuery, activeStatusTab, selectedStaff, sortBy, staffList]);
+  }, [leads, searchQuery, activeStatusTab, selectedStaff, sortBy, staffList, dateFilter]);
 
   const totalPages = Math.ceil(filteredLeads.length / pageSize) || 1;
   const paginatedLeads = filteredLeads.slice(
@@ -525,6 +528,15 @@ export default function LeadsPage() {
               </button>
             )}
           </div>
+        </div>
+        <div className="mt-3 pt-3 border-t border-[#EBEDF5] dark:border-[#23284B]">
+          <DateRangeFilter
+            value={dateFilter}
+            onChange={(next) => {
+              setDateFilter(next);
+              setCurrentPage(1);
+            }}
+          />
         </div>
       </div>
 

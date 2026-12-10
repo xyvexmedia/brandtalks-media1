@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { FilterTabs, FilterButton } from '@/components/ui/FilterControls';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -84,6 +85,8 @@ function parseClientDueDate(dateStr?: string): number {
   return isNaN(time) ? Infinity : time;
 }
 
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
+
   const filteredClients = useMemo(() => {
     const list = clients.filter((client) => {
       const matchesSearch =
@@ -98,7 +101,7 @@ function parseClientDueDate(dateStr?: string): number {
         client.status === activeStatusTab ||
         (activeStatusTab === 'Pending' && client.status === 'Pending Payment');
 
-      return matchesSearch && matchesTab;
+      return matchesSearch && matchesTab && matchesDate(client.joinedDate);
     });
 
     // Closest due company automatically comes first
@@ -110,7 +113,7 @@ function parseClientDueDate(dateStr?: string): number {
       }
       return a.name.localeCompare(b.name);
     });
-  }, [clients, searchQuery, activeStatusTab]);
+  }, [clients, searchQuery, activeStatusTab, dateFilter]);
 
   const totalPages = Math.ceil(filteredClients.length / pageSize) || 1;
   const paginatedClients = filteredClients.slice(
@@ -183,7 +186,7 @@ function parseClientDueDate(dateStr?: string): number {
             {client.initials}
           </div>
           <div>
-            <div className="font-semibold text-crm-navy hover:text-crm-primary transition-colors">
+            <div className="font-semibold text-crm-navy dark:text-[#F3F4F8] hover:text-crm-primary dark:hover:text-[#B47EFF] transition-colors">
               {client.name}
             </div>
             {client.requirements && (
@@ -320,13 +323,22 @@ function parseClientDueDate(dateStr?: string): number {
       </div>
 
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search clients..."
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search clients..."
+          />
+          <FilterButton label="Filter" />
+        </div>
+        <DateRangeFilter
+          value={dateFilter}
+          onChange={(next) => {
+            setDateFilter(next);
+            setCurrentPage(1);
+          }}
         />
-        <FilterButton label="Filter" />
       </div>
 
       {/* Clients Data Table with Dedicated Mobile Cards */}

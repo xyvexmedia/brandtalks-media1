@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const SESSION_COOKIE_NAME = 'crm_session';
 
-const PUBLIC_FILE_EXT = /\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|eot|css|js|map|txt|json)$/i;
+const PUBLIC_FILE_EXT = /\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|eot|css|js|map|txt|json|webmanifest)$/i;
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatCard } from '@/components/ui/StatCard';
 import { GrowthOverviewBarChart } from '@/components/charts/GrowthOverviewBarChart';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { INITIAL_REPORTS } from '@/lib/demo-data';
 import { useCrm } from '@/context/CrmContext';
 import {
@@ -12,46 +13,40 @@ import {
   Target,
   Building2,
   IndianRupee,
-  Calendar,
   Download,
   FileSpreadsheet,
   FileText,
-  ChevronDown,
   Filter,
 } from 'lucide-react';
 
 export default function ReportsPage() {
-  const { showBackendNotice } = useCrm();
-  const [dateRange, setDateRange] = useState('This Month');
+  const { leads, clients, payments, showBackendNotice } = useCrm();
+  const { filter: dateFilter, setFilter: setDateFilter, matchesDate, periodLabel } = useDateRangeFilter('all');
   const [reports] = useState(INITIAL_REPORTS);
+
+  const filteredLeads = useMemo(() => leads.filter((l) => matchesDate(l.date)), [leads, dateFilter]);
+  const filteredClients = useMemo(() => clients.filter((c) => matchesDate(c.joinedDate)), [clients, dateFilter]);
+  const filteredPayments = useMemo(() => payments.filter((p) => matchesDate(p.date)), [payments, dateFilter]);
+  const totalRevenue = filteredPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const conversions = filteredLeads.filter((l) => l.status === 'Success').length;
 
   return (
     <AppShell title="Reports & Analytics">
-      {/* Top Header Row with Date Dropdown & Export */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+      {/* Top Header Row with Date Filter & Export */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-crm-navy dark:text-[#F3F4F8] tracking-tight">Reports & Analytics</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-crm-navy dark:text-[#F3F4F8] tracking-tight">Reports &amp; Analytics</h2>
           <p className="text-xs sm:text-sm text-crm-slate dark:text-[#9DA3BF] mt-0.5">
-            Key enterprise business metrics and downloadable audits
+            {periodLabel} · Key enterprise business metrics and downloadable audits
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          {/* Date Filter Dropdown matching reference */}
-          <div className="relative">
-            <button
-              onClick={() => showBackendNotice('Custom Date Range Picker')}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-crm-border dark:border-[#23284B] bg-white dark:bg-[#12152B] text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] shadow-xs hover:bg-slate-50 dark:hover:bg-[#171B36] transition-colors"
-            >
-              <Calendar className="w-3.5 h-3.5 text-crm-primary dark:text-[#B47EFF]" />
-              <span>{dateRange}</span>
-              <ChevronDown className="w-3 h-3 text-crm-slate dark:text-[#9DA3BF]" />
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
 
           <button
             onClick={() => showBackendNotice('Bulk Export All Reports')}
-            className="p-1.5 rounded-lg border border-crm-border dark:border-[#23284B] bg-white dark:bg-[#12152B] text-crm-slate dark:text-[#9DA3BF] hover:text-crm-navy dark:hover:text-[#F3F4F8] hover:bg-slate-50 dark:hover:bg-[#171B36] shadow-xs"
+            className="p-2 rounded-xl border border-crm-border dark:border-[#23284B] bg-white dark:bg-[#12152B] text-crm-slate dark:text-[#9DA3BF] hover:text-crm-navy dark:hover:text-[#F3F4F8] hover:bg-slate-50 dark:hover:bg-[#171B36] shadow-xs"
             title="Export"
           >
             <Download className="w-4 h-4" />
@@ -63,7 +58,7 @@ export default function ReportsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <StatCard
           label="Total Leads"
-          value="248"
+          value={filteredLeads.length}
           change="12%"
           isPositive={true}
           icon={Users}
@@ -74,7 +69,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Conversions"
-          value="64"
+          value={conversions}
           change="8%"
           isPositive={true}
           icon={Target}
@@ -85,7 +80,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Clients"
-          value="120"
+          value={filteredClients.length}
           change="18%"
           isPositive={true}
           icon={Building2}
@@ -96,7 +91,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Revenue"
-          value="₹3,50,000"
+          value={`₹${totalRevenue.toLocaleString('en-IN')}`}
           change="22%"
           isPositive={true}
           icon={IndianRupee}
