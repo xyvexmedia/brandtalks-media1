@@ -70,11 +70,10 @@ export const LeadStatusOverview: React.FC<LeadStatusOverviewProps> = ({ leadsLis
   const totalLeads = leads.length || 1;
 
   // Compute stats for each stage
-  const isFiltered = Boolean(leadsList);
   const stageStats = STAGES_META.map((meta) => {
     const rawCount = leads.filter((l) => l.status === meta.status).length;
     const percentage = totalLeads > 0 ? Math.round((rawCount / totalLeads) * 100) : 0;
-    const displayCount = isFiltered ? rawCount : (rawCount >= 1 ? rawCount * 24 + 4 : rawCount);
+    const displayCount = rawCount;
 
     return {
       ...meta,
@@ -166,19 +165,19 @@ export const LeadStatusOverview: React.FC<LeadStatusOverviewProps> = ({ leadsLis
         <div>
           <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF]">Total Monitored</div>
           <div className="text-sm font-bold text-[#17182D] dark:text-[#F3F4F8] mt-0.5">
-            {leadsList ? leads.length : (leads.length >= 10 ? 248 : leads.length)}
+            {leads.length}
           </div>
         </div>
         <div>
           <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF]">Active Pipeline</div>
           <div className="text-sm font-bold text-[#743CF5] dark:text-[#B47EFF] mt-0.5">
-            {leadsList ? `${activePipelineCount} leads` : `${activePipelineCount * 22} leads`}
+            {`${activePipelineCount} leads`}
           </div>
         </div>
         <div>
           <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF]">Success (Won)</div>
           <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-            {leadsList ? `${convertedCount} leads` : (convertedCount > 0 ? `${convertedCount * 16} leads` : '32 leads')}
+            {`${convertedCount} leads`}
           </div>
         </div>
       </div>

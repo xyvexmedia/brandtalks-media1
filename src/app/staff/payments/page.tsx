@@ -107,7 +107,7 @@ function StaffPaymentsContent() {
 
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#EBEDF5] dark:border-[#23284B] bg-white dark:bg-[#12152B] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] shadow-2xs self-start sm:self-auto">
           <Calendar className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
-          <span>Mon, 20 Oct 2026</span>
+          <span>{new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
         </div>
       </div>
 
