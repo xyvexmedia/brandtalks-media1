@@ -41,33 +41,29 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#12152B] border-b border-[#EBEDF5] dark:border-[#23284B] px-4 sm:px-6 flex items-center justify-between shadow-2xs transition-colors duration-200">
-      {/* Left: Sidebar toggle & Breadcrumb */}
+    <header className="sticky top-0 z-30 h-16 bg-[#080A0F] lg:bg-white lg:dark:bg-[#12152B] border-b border-white/[0.06] lg:border-[#EBEDF5] lg:dark:border-[#23284B] px-4 sm:px-6 flex items-center justify-between shadow-2xs transition-colors duration-200">
+      {/* Left: Sidebar toggle, Mobile Brand Logo & Desktop Breadcrumb */}
       <div className="flex items-center gap-3">
         <button
           onClick={onToggleSidebar}
-          className="p-2 -ml-2 rounded-lg text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors lg:hidden"
+          className="w-10 h-10 rounded-full bg-[#131620] border border-white/10 text-white/90 hover:text-white hover:bg-[#1C2030] flex items-center justify-center transition-colors lg:hidden active:scale-95"
           aria-label="Toggle navigation"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-4.5 h-4.5" />
         </button>
 
-        {/* Mobile Brand Logo */}
-        <Link href={isStaffMode ? '/staff/dashboard' : '/dashboard'} className="lg:hidden flex items-center mr-1">
-          <img
-            src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-black.png?v=2`}
-            alt="Brandtalks Media"
-            className="h-4.5 w-auto object-contain max-w-[85px] dark:hidden"
-          />
+        {/* Mobile Brand Logo + Vertical Divider */}
+        <Link href={isStaffMode ? '/staff/dashboard' : '/dashboard'} className="lg:hidden flex items-center gap-3">
           <img
             src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/brandtalks-white.png?v=2`}
             alt="Brandtalks Media"
-            className="h-4.5 w-auto object-contain max-w-[85px] hidden dark:block"
+            className="h-6 w-auto object-contain max-w-[105px]"
           />
+          <span className="h-6 w-px bg-white/15" aria-hidden="true" />
         </Link>
 
-        {/* Topbar Breadcrumb: keeps only 1 main Dashboard heading on page */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#73788D] dark:text-[#9DA3BF]">
+        {/* Desktop Topbar Breadcrumb: keeps only 1 main Dashboard heading on page */}
+        <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-2 text-xs text-[#73788D] dark:text-[#9DA3BF]">
           <Link
             href={isStaffMode ? '/staff/dashboard' : '/dashboard'}
             className="hover:text-[#743CF5] dark:hover:text-[#B47EFF] transition-colors font-medium text-[#73788D] dark:text-[#9DA3BF]"
@@ -79,12 +75,12 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
         </nav>
       </div>
 
-      {/* Right controls: Theme Toggle, Search, Notifications, Profile Avatar */}
+      {/* Right controls: Theme Toggle (desktop), Search (desktop), Notifications, Profile Avatar (desktop) */}
       <div className="flex items-center gap-1.5 sm:gap-2.5">
-        {/* Theme Toggle Button */}
+        {/* Theme Toggle Button (Desktop) */}
         <button
           onClick={toggleTheme}
-          className="p-2 rounded-xl text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-all min-w-[36px] min-h-[36px] flex items-center justify-center border border-transparent dark:border-[#272E54]"
+          className="hidden lg:flex p-2 rounded-xl text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-all min-w-[36px] min-h-[36px] items-center justify-center border border-transparent dark:border-[#272E54]"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label="Toggle Dark Mode"
         >
@@ -95,10 +91,10 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
           )}
         </button>
 
-        {/* Quick Search Trigger */}
+        {/* Quick Search Trigger (Desktop) */}
         <button
           onClick={() => showBackendNotice('Global Search API')}
-          className="p-2 rounded-xl text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors"
+          className="hidden lg:flex p-2 rounded-xl text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors"
           title="Search"
         >
           <Search className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
@@ -111,12 +107,12 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
               setShowNotifPreview(!showNotifPreview);
               setShowProfileMenu(false);
             }}
-            className="p-2 rounded-xl text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-[#F3F4F8] hover:bg-slate-100 dark:hover:bg-[#1C2142] transition-colors relative active:scale-95 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="w-10 h-10 lg:w-auto lg:h-auto lg:p-2 rounded-full lg:rounded-xl bg-[#131620] lg:bg-transparent border border-white/10 lg:border-transparent text-white/90 lg:text-[#73788D] lg:dark:text-[#9DA3BF] hover:text-white lg:hover:text-[#17182D] lg:dark:hover:text-[#F3F4F8] hover:bg-[#1C2030] lg:hover:bg-slate-100 lg:dark:hover:bg-[#1C2142] transition-colors relative active:scale-95 min-w-[36px] min-h-[36px] flex items-center justify-center"
             title="Notifications"
           >
             <Bell className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#12152B]" />
+              <span className="absolute top-2 right-2 lg:top-1.5 lg:right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#131620] lg:ring-white lg:dark:ring-[#12152B]" />
             )}
           </button>
 
@@ -159,8 +155,8 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
           )}
         </div>
 
-        {/* User Profile Menu */}
-        <div className="relative">
+        {/* User Profile Menu (Desktop) */}
+        <div className="relative hidden lg:block">
           <button
             onClick={() => {
               setShowProfileMenu(!showProfileMenu);
