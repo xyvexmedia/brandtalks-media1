@@ -38,13 +38,13 @@ export default function DashboardPage() {
       {/* ========================================================= */}
       {/* MOBILE VIEW (< lg): Dark Obsidian Neon CRM Dashboard       */}
       {/* ========================================================= */}
-      <div className="lg:hidden -m-3.5 sm:-m-6 -mb-24 sm:-mb-20 p-4 sm:p-6 pb-28 sm:pb-24 min-h-[calc(100dvh-4rem)] bg-[#080A0F] text-white">
+      <div className="lg:hidden -m-3.5 sm:-m-6 -mb-24 sm:-mb-20 p-4 sm:p-6 pb-28 sm:pb-24 min-h-[calc(100dvh-4rem)] bg-[#F8F9FD] dark:bg-[#080A0F] text-[#17182D] dark:text-white transition-colors duration-200">
         {/* Mobile Header */}
         <div className="mb-5">
-          <h1 className="text-[26px] font-bold text-white tracking-tight leading-tight">
+          <h1 className="text-[26px] font-bold text-[#17182D] dark:text-white tracking-tight leading-tight">
             CRM Dashboard
           </h1>
-          <p className="text-[13px] text-[#8E95A5] mt-0.5">
+          <p className="text-[13px] text-[#73788D] dark:text-[#8E95A5] mt-0.5">
             Track your business performance.
           </p>
         </div>
@@ -301,46 +301,46 @@ export default function DashboardPage() {
 
         {/* Quick Actions Section */}
         <div className="mb-6">
-          <h2 className="text-[18px] font-bold text-white tracking-tight mb-3">
+          <h2 className="text-[18px] font-bold text-[#17182D] dark:text-white tracking-tight mb-3">
             Quick Actions
           </h2>
           <div className="grid grid-cols-4 gap-2.5">
             <Link
               href="/leads"
-              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 active:scale-95 transition-all text-center min-h-[88px]"
+              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-white dark:bg-[#12151C] border border-[#EBEDF5] dark:border-white/[0.08] hover:border-[#743CF5]/40 dark:hover:border-white/20 shadow-2xs active:scale-95 transition-all text-center min-h-[88px]"
             >
-              <UserPlus className="w-6 h-6 text-[#B8F527] stroke-[1.8]" />
-              <span className="text-[11px] font-medium text-white/90 leading-tight">
+              <UserPlus className="w-6 h-6 text-[#65A30D] dark:text-[#B8F527] stroke-[1.8]" />
+              <span className="text-[11px] font-medium text-[#17182D] dark:text-white/90 leading-tight">
                 Add Lead
               </span>
             </Link>
 
             <Link
               href="/clients"
-              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 active:scale-95 transition-all text-center min-h-[88px]"
+              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-white dark:bg-[#12151C] border border-[#EBEDF5] dark:border-white/[0.08] hover:border-[#743CF5]/40 dark:hover:border-white/20 shadow-2xs active:scale-95 transition-all text-center min-h-[88px]"
             >
-              <Building2 className="w-6 h-6 text-[#C084FC] stroke-[1.8]" />
-              <span className="text-[11px] font-medium text-white/90 leading-tight">
+              <Building2 className="w-6 h-6 text-[#743CF5] dark:text-[#C084FC] stroke-[1.8]" />
+              <span className="text-[11px] font-medium text-[#17182D] dark:text-white/90 leading-tight">
                 Add Client
               </span>
             </Link>
 
             <Link
               href="/tasks"
-              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 active:scale-95 transition-all text-center min-h-[88px]"
+              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-white dark:bg-[#12151C] border border-[#EBEDF5] dark:border-white/[0.08] hover:border-[#743CF5]/40 dark:hover:border-white/20 shadow-2xs active:scale-95 transition-all text-center min-h-[88px]"
             >
-              <ClipboardCheck className="w-6 h-6 text-[#38BDF8] stroke-[1.8]" />
-              <span className="text-[11px] font-medium text-white/90 leading-tight">
+              <ClipboardCheck className="w-6 h-6 text-[#0284C7] dark:text-[#38BDF8] stroke-[1.8]" />
+              <span className="text-[11px] font-medium text-[#17182D] dark:text-white/90 leading-tight">
                 Add Task
               </span>
             </Link>
 
             <Link
               href="/payments"
-              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 active:scale-95 transition-all text-center min-h-[88px]"
+              className="flex flex-col items-center justify-center gap-2 py-3.5 px-1.5 rounded-2xl bg-white dark:bg-[#12151C] border border-[#EBEDF5] dark:border-white/[0.08] hover:border-[#743CF5]/40 dark:hover:border-white/20 shadow-2xs active:scale-95 transition-all text-center min-h-[88px]"
             >
-              <FileText className="w-6 h-6 text-[#FACC15] stroke-[1.8]" />
-              <span className="text-[11px] font-medium text-white/90 leading-tight">
+              <FileText className="w-6 h-6 text-[#D97706] dark:text-[#FACC15] stroke-[1.8]" />
+              <span className="text-[11px] font-medium text-[#17182D] dark:text-white/90 leading-tight">
                 Create Invoice
               </span>
             </Link>
@@ -348,7 +348,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Analytics Visuals below the fold on mobile */}
-        <div className="dark space-y-5">
+        <div className="space-y-5">
           <LeadStatusOverview />
           <SourceAnalysisDonut />
           <LeadGrowthChart />

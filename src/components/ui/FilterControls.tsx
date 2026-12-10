@@ -38,8 +38,8 @@ export const FilterTabs: React.FC<FilterTabsProps> = ({
               className={clsx(
                 'px-3.5 py-1.5 rounded-full font-medium transition-all whitespace-nowrap border text-xs active:scale-95 shrink-0',
                 isActive
-                  ? 'bg-[#B8F527] text-[#080A0F] border-[#B8F527] font-bold lg:bg-[#743CF5] lg:text-white lg:border-[#743CF5] shadow-xs'
-                  : 'bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF] border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] hover:text-white lg:hover:bg-slate-50 lg:dark:hover:bg-[#1C2142] lg:hover:text-[#17182D] lg:dark:hover:text-[#F3F4F8]'
+                  ? 'bg-[#743CF5] text-white border-[#743CF5] dark:bg-[#B8F527] dark:text-[#080A0F] dark:border-[#B8F527] dark:font-bold lg:dark:bg-[#743CF5] lg:dark:text-white lg:dark:border-[#743CF5] shadow-xs'
+                  : 'bg-white dark:bg-[#12151C] lg:dark:bg-[#12152B] text-[#73788D] dark:text-[#8E95A5] lg:dark:text-[#9DA3BF] border-[#EBEDF5] dark:border-white/[0.08] lg:dark:border-[#23284B] hover:bg-slate-50 dark:hover:text-white lg:dark:hover:bg-[#1C2142] hover:text-[#17182D] lg:dark:hover:text-[#F3F4F8]'
               )}
             >
               <span>{opt.label}</span>
@@ -48,8 +48,8 @@ export const FilterTabs: React.FC<FilterTabsProps> = ({
                   className={clsx(
                     'ml-1.5 text-[11px] font-semibold px-1.5 py-0.2 rounded-full',
                     isActive
-                      ? 'bg-black/15 text-[#080A0F] lg:bg-white/20 lg:text-white'
-                      : 'bg-white/[0.08] text-[#8E95A5] lg:bg-[#F1F3F9] lg:dark:bg-[#1C2142] lg:text-[#73788D] lg:dark:text-[#9DA3BF]'
+                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#080A0F] lg:dark:bg-white/20 lg:dark:text-white'
+                      : 'bg-[#F1F3F9] text-[#73788D] dark:bg-white/[0.08] dark:text-[#8E95A5] lg:dark:bg-[#1C2142] lg:dark:text-[#9DA3BF]'
                   )}
                 >
                   {opt.count}
@@ -79,10 +79,10 @@ export const FilterTabs: React.FC<FilterTabsProps> = ({
             key={opt.key}
             onClick={() => onChange(opt.key)}
             className={clsx(
-              'flex flex-col items-center justify-center p-3 sm:p-4 rounded-[20px] lg:rounded-[16px] border text-center transition-all bg-[#12151C] lg:bg-white lg:dark:bg-[#12152B] min-w-0 active:scale-[0.98]',
+              'flex flex-col items-center justify-center p-3 sm:p-4 rounded-[20px] lg:rounded-[16px] border text-center transition-all bg-white dark:bg-[#12151C] lg:dark:bg-[#12152B] min-w-0 active:scale-[0.98]',
               isActive
-                ? 'border-[#B8F527]/50 bg-[#B8F527]/10 ring-1 ring-[#B8F527]/30 lg:border-[#743CF5] lg:ring-2 lg:ring-[#743CF5]/20 shadow-xs lg:bg-[#F5F0FF]/60 lg:dark:bg-[#743CF5]/20'
-                : 'border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] hover:border-white/20 lg:hover:border-[#743CF5]/40 lg:hover:shadow-2xs lg:hover:bg-slate-50/50 lg:dark:hover:bg-[#181D3B]'
+                ? 'border-[#743CF5] ring-2 ring-[#743CF5]/20 bg-[#F5F0FF]/60 dark:border-[#B8F527]/50 dark:bg-[#B8F527]/10 dark:ring-1 dark:ring-[#B8F527]/30 lg:dark:border-[#743CF5] lg:dark:ring-2 lg:dark:ring-[#743CF5]/20 shadow-xs lg:dark:bg-[#743CF5]/20'
+                : 'border-[#EBEDF5] dark:border-white/[0.08] lg:dark:border-[#23284B] hover:border-[#743CF5]/40 dark:hover:border-white/20 hover:shadow-2xs hover:bg-slate-50/50 lg:dark:hover:bg-[#181D3B]'
             )}
           >
             <div className="flex items-center gap-1.5 mb-1 min-w-0 max-w-full px-1">
@@ -91,14 +91,14 @@ export const FilterTabs: React.FC<FilterTabsProps> = ({
                 className={clsx(
                   'text-[11px] sm:text-xs font-medium truncate',
                   isActive
-                    ? 'text-[#B8F527] lg:text-[#743CF5] lg:dark:text-[#B47EFF] font-semibold'
-                    : 'text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF]'
+                    ? 'text-[#743CF5] dark:text-[#B8F527] lg:dark:text-[#B47EFF] font-semibold'
+                    : 'text-[#73788D] dark:text-[#8E95A5] lg:dark:text-[#9DA3BF]'
                 )}
               >
                 {opt.label}
               </span>
             </div>
-            <span className="text-lg sm:text-2xl font-bold text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8] tracking-tight">
+            <span className="text-lg sm:text-2xl font-bold text-[#17182D] dark:text-white lg:dark:text-[#F3F4F8] tracking-tight">
               {opt.count ?? '-'}
             </span>
           </button>

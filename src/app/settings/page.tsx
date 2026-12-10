@@ -18,6 +18,8 @@ import {
   UserCheck,
   Power,
   Activity,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import {
   adminCreateStaff,
@@ -50,6 +52,8 @@ export default function SettingsPage() {
     clients,
     refreshData,
     showToast,
+    theme,
+    toggleTheme,
   } = useCrm();
 
   const [isEditCompanyOpen, setIsEditCompanyOpen] = useState(false);
@@ -240,6 +244,50 @@ export default function SettingsPage() {
       </div>
 
       <div className="space-y-6">
+        {/* Appearance / Theme Card */}
+        <div className="bg-white dark:bg-[#12152B] rounded-xl border border-crm-border dark:border-[#23284B] p-5 sm:p-6 shadow-crm">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-crm-navy dark:text-[#F3F4F8]">Appearance</h3>
+              <p className="text-xs text-crm-slate dark:text-[#9DA3BF] mt-0.5">
+                Switch between Light Mode and Dark Mode
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme !== 'light') toggleTheme();
+                }}
+                className={clsx(
+                  'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all',
+                  theme === 'light'
+                    ? 'border-[#743CF5] bg-[#F5F0FF] text-[#743CF5] ring-2 ring-[#743CF5]/20'
+                    : 'border-crm-border dark:border-[#23284B] text-crm-slate dark:text-[#9DA3BF] hover:bg-slate-50 dark:hover:bg-[#171B36]'
+                )}
+              >
+                <Sun className="w-4 h-4" />
+                <span>Light Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme !== 'dark') toggleTheme();
+                }}
+                className={clsx(
+                  'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all',
+                  theme === 'dark'
+                    ? 'border-[#B8F527] bg-[#B8F527]/15 text-[#B8F527] lg:border-[#743CF5] lg:bg-[#743CF5]/20 lg:text-[#B47EFF] ring-2 ring-[#B8F527]/20 lg:ring-[#743CF5]/20'
+                    : 'border-crm-border dark:border-[#23284B] text-crm-slate dark:text-[#9DA3BF] hover:bg-slate-50 dark:hover:bg-[#171B36]'
+                )}
+              >
+                <Moon className="w-4 h-4" />
+                <span>Dark Mode</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         {/* General Settings Card */}
         <div className="bg-white dark:bg-[#12152B] rounded-xl border border-crm-border dark:border-[#23284B] p-5 sm:p-6 shadow-crm">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-crm-border dark:border-[#23284B]">

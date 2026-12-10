@@ -76,7 +76,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
   }
 
   return (
-    <div className="min-h-screen bg-[#080A0F] lg:bg-[#F8F9FD] lg:dark:bg-[#0B0D1E] text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8] flex transition-colors duration-200">
+    <div className="min-h-screen bg-[#F8F9FD] dark:bg-[#080A0F] lg:dark:bg-[#0B0D1E] text-[#17182D] dark:text-white lg:dark:text-[#F3F4F8] flex transition-colors duration-200">
       {/* Sidebar Navigation: 240px */}
       <Sidebar
         isOpen={sidebarOpen}
@@ -133,17 +133,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
 
         {/* Global Toast for Phase 1 Notice (Positioned safely above bottom nav on mobile) */}
         {toast && (
-          <div className="fixed bottom-20 left-4 right-4 sm:bottom-6 sm:right-6 sm:left-auto z-50 max-w-sm sm:w-full bg-[#12151C] lg:bg-white lg:dark:bg-[#151934] border border-white/[0.08] lg:border-[#EBEDF5] lg:dark:border-[#23284B] rounded-[16px] shadow-xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5">
-            <div className="p-1.5 rounded-full bg-[#B8F527]/15 lg:bg-[#F5F0FF] lg:dark:bg-[#743CF5]/20 text-[#B8F527] lg:text-[#743CF5] lg:dark:text-[#B47EFF] border border-[#B8F527]/30 lg:border-[#E9DDFF] lg:dark:border-[#743CF5]/30 mt-0.5 shrink-0">
+          <div className="fixed bottom-20 left-4 right-4 sm:bottom-6 sm:right-6 sm:left-auto z-50 max-w-sm sm:w-full bg-white dark:bg-[#12151C] lg:dark:bg-[#151934] border border-[#EBEDF5] dark:border-white/[0.08] lg:dark:border-[#23284B] rounded-[16px] shadow-xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5">
+            <div className="p-1.5 rounded-full bg-[#F5F0FF] dark:bg-[#B8F527]/15 lg:dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B8F527] lg:dark:text-[#B47EFF] border border-[#E9DDFF] dark:border-[#B8F527]/30 lg:dark:border-[#743CF5]/30 mt-0.5 shrink-0">
               <AlertCircle className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <h4 className="text-xs font-bold text-white lg:text-[#17182D] lg:dark:text-[#F3F4F8] truncate">{toast.title}</h4>
-              <p className="text-xs text-[#8E95A5] lg:text-[#73788D] lg:dark:text-[#9DA3BF] mt-0.5 leading-relaxed">{toast.message}</p>
+              <h4 className="text-xs font-bold text-[#17182D] dark:text-white lg:dark:text-[#F3F4F8] truncate">{toast.title}</h4>
+              <p className="text-xs text-[#73788D] dark:text-[#8E95A5] lg:dark:text-[#9DA3BF] mt-0.5 leading-relaxed">{toast.message}</p>
             </div>
             <button
               onClick={clearToast}
-              className="text-[#8E95A5] lg:text-[#8E92BC] lg:dark:text-[#73788D] hover:text-white lg:hover:text-[#17182D] lg:dark:hover:text-white p-1 shrink-0"
+              className="text-[#8E92BC] dark:text-[#8E95A5] lg:dark:text-[#73788D] hover:text-[#17182D] dark:hover:text-white p-1 shrink-0"
               aria-label="Close notice"
             >
               <X className="w-3.5 h-3.5" />

@@ -229,62 +229,62 @@ div[data-nextjs-toast] {
 /* Matches the /dashboard mobile color palette & structure    */
 /* ========================================================= */
 @media (max-width: 1023px) {
-  .crm-mobile-obsidian .bg-white {
+  .dark .crm-mobile-obsidian .bg-white {
     background-color: #12151C !important;
   }
 
-  .crm-mobile-obsidian [class*="bg-slate-50"],
-  .crm-mobile-obsidian [class*="bg-[#F8F9FD]"] {
+  .dark .crm-mobile-obsidian [class*="bg-slate-50"],
+  .dark .crm-mobile-obsidian [class*="bg-[#F8F9FD]"] {
     background-color: #161A24 !important;
   }
 
-  .crm-mobile-obsidian [class*="bg-slate-100"] {
+  .dark .crm-mobile-obsidian [class*="bg-slate-100"] {
     background-color: rgba(255, 255, 255, 0.06) !important;
   }
 
-  .crm-mobile-obsidian [class*="border-crm-border"],
-  .crm-mobile-obsidian [class*="border-[#EBEDF5]"],
-  .crm-mobile-obsidian [class*="border-slate-100"],
-  .crm-mobile-obsidian [class*="border-slate-200"] {
+  .dark .crm-mobile-obsidian [class*="border-crm-border"],
+  .dark .crm-mobile-obsidian [class*="border-[#EBEDF5]"],
+  .dark .crm-mobile-obsidian [class*="border-slate-100"],
+  .dark .crm-mobile-obsidian [class*="border-slate-200"] {
     border-color: rgba(255, 255, 255, 0.08) !important;
   }
 
-  .crm-mobile-obsidian [class*="divide-crm-border"],
-  .crm-mobile-obsidian [class*="divide-[#EBEDF5]"],
-  .crm-mobile-obsidian [class*="divide-slate-100"] {
+  .dark .crm-mobile-obsidian [class*="divide-crm-border"],
+  .dark .crm-mobile-obsidian [class*="divide-[#EBEDF5]"],
+  .dark .crm-mobile-obsidian [class*="divide-slate-100"] {
     border-color: rgba(255, 255, 255, 0.08) !important;
   }
 
-  .crm-mobile-obsidian .text-crm-navy,
-  .crm-mobile-obsidian [class*="text-[#17182D]"] {
+  .dark .crm-mobile-obsidian .text-crm-navy,
+  .dark .crm-mobile-obsidian [class*="text-[#17182D]"] {
     color: #FFFFFF !important;
   }
 
-  .crm-mobile-obsidian .text-crm-slate,
-  .crm-mobile-obsidian [class*="text-[#73788D]"],
-  .crm-mobile-obsidian [class*="text-[#8E92BC]"] {
+  .dark .crm-mobile-obsidian .text-crm-slate,
+  .dark .crm-mobile-obsidian [class*="text-[#73788D]"],
+  .dark .crm-mobile-obsidian [class*="text-[#8E92BC]"] {
     color: #8E95A5 !important;
   }
 
-  .crm-mobile-obsidian input,
-  .crm-mobile-obsidian select,
-  .crm-mobile-obsidian textarea {
+  .dark .crm-mobile-obsidian input,
+  .dark .crm-mobile-obsidian select,
+  .dark .crm-mobile-obsidian textarea {
     background-color: #161A24 !important;
     color: #FFFFFF !important;
     border-color: rgba(255, 255, 255, 0.1) !important;
   }
 
-  .crm-mobile-obsidian input::placeholder,
-  .crm-mobile-obsidian textarea::placeholder {
+  .dark .crm-mobile-obsidian input::placeholder,
+  .dark .crm-mobile-obsidian textarea::placeholder {
     color: #8E95A5 !important;
   }
 
-  .crm-mobile-obsidian .bg-crm-primary {
+  .dark .crm-mobile-obsidian .bg-crm-primary {
     background-color: #B8F527 !important;
     color: #080A0F !important;
   }
 
-  .crm-mobile-obsidian .bg-crm-primary:hover {
+  .dark .crm-mobile-obsidian .bg-crm-primary:hover {
     background-color: #A3E635 !important;
   }
 }

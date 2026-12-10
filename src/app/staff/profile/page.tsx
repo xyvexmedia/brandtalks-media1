@@ -13,11 +13,13 @@ import {
   Award,
   KeyRound,
   LogOut,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 export default function StaffProfilePage() {
   const router = useRouter();
-  const { currentUser, logout, leads, clients, tasks, showToast } = useCrm();
+  const { currentUser, logout, leads, clients, tasks, showToast, theme, toggleTheme } = useCrm();
   const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' });
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSaving, setPwSaving] = useState(false);
@@ -138,6 +140,48 @@ export default function StaffProfilePage() {
                 <div className="text-xl font-bold text-crm-navy">
                   {completedTasks.length} / {myTasks.length}
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Appearance / Theme */}
+          <div className="bg-white dark:bg-[#12152B] rounded-xl border border-crm-border dark:border-[#23284B] p-6 shadow-crm">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-crm-navy dark:text-[#F3F4F8]">Appearance</h3>
+                <p className="text-xs text-crm-slate dark:text-[#9DA3BF] mt-0.5">
+                  Switch between Light Mode and Dark Mode
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (theme !== 'light') toggleTheme();
+                  }}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                    theme === 'light'
+                      ? 'border-[#743CF5] bg-[#F5F0FF] text-[#743CF5] ring-2 ring-[#743CF5]/20'
+                      : 'border-crm-border dark:border-[#23284B] text-crm-slate dark:text-[#9DA3BF]'
+                  }`}
+                >
+                  <Sun className="w-4 h-4" />
+                  <span>Light Mode</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (theme !== 'dark') toggleTheme();
+                  }}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                    theme === 'dark'
+                      ? 'border-[#B8F527] bg-[#B8F527]/15 text-[#B8F527] lg:border-[#743CF5] lg:bg-[#743CF5]/20 lg:text-[#B47EFF] ring-2 ring-[#B8F527]/20 lg:ring-[#743CF5]/20'
+                      : 'border-crm-border dark:border-[#23284B] text-crm-slate dark:text-[#9DA3BF]'
+                  }`}
+                >
+                  <Moon className="w-4 h-4" />
+                  <span>Dark Mode</span>
+                </button>
               </div>
             </div>
           </div>
