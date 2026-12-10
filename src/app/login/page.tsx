@@ -10,55 +10,41 @@ import {
   ArrowRight,
   Loader2,
 } from 'lucide-react';
-import { useCrm } from '@/context/CrmContext';
+import { login } from '@/app/actions/auth';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { staffList, setCurrentUser, showBackendNotice } = useCrm();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<'signin' | null>(null);
 
-  const STAFF_ACCOUNTS = [
-    { email: 'nihal@company.com', password: 'admin123', role: 'Admin' as const },
-    { email: 'anu@company.com', password: 'staff123', role: 'Staff' as const },
-    { email: 'rahul@company.com', password: 'staff123', role: 'Staff' as const },
-  ];
-
-  const handleSignIn = (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pendingAction) return;
     setAuthError(null);
+    setForgotMessage(null);
     setPendingAction('signin');
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const matchedAccount = STAFF_ACCOUNTS.find(
-      (acc) => acc.email.toLowerCase() === normalizedEmail && acc.password === password
-    );
-
-    setTimeout(() => {
-      if (!matchedAccount) {
-        setAuthError('Invalid email or password.');
+    try {
+      const result = await login(email.trim(), password);
+      if (!result.success) {
+        setAuthError(result.error || 'Invalid email or password');
         setPendingAction(null);
         return;
       }
 
-      const user =
-        staffList.find((s) => s.email.toLowerCase() === normalizedEmail) ||
-        staffList.find((s) => s.role === matchedAccount.role) ||
-        staffList[0];
-
-      setCurrentUser(user);
-      if (user.role === 'Admin') {
-        router.push('/dashboard');
-      } else {
-        router.push('/staff/dashboard');
-      }
-    }, 420);
+      const target = result.role === 'Admin' ? '/dashboard' : '/staff/dashboard';
+      router.push(target);
+      router.refresh();
+    } catch {
+      setAuthError('Something went wrong. Please try again.');
+      setPendingAction(null);
+    }
   };
 
   return (
@@ -258,12 +244,21 @@ export default function LoginPage() {
               </label>
               <button
                 type="button"
-                onClick={() => showBackendNotice('Password Reset API')}
+                onClick={() => setForgotMessage('Contact your admin to reset your password.')}
                 className="font-medium text-[#743CF5] hover:text-[#6229EE] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5]/40 rounded px-1.5 py-1.5 min-h-[44px] flex items-center transition-colors cursor-pointer"
               >
                 Forgot password?
               </button>
             </div>
+
+            {forgotMessage && (
+              <div
+                role="status"
+                className="rounded-[10px] border border-[#E9DDFF] bg-[#F5F0FF] px-3.5 py-2.5 text-xs font-medium text-[#5F30C8]"
+              >
+                {forgotMessage}
+              </div>
+            )}
 
             {/* Error Banner */}
             {authError && (

@@ -6,6 +6,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { Staff, Role } from '@/types/crm';
 import { useCrm } from '@/context/CrmContext';
+import { useRouter } from 'next/navigation';
 import {
   Building2,
   Mail,
@@ -13,25 +14,35 @@ import {
   MapPin,
   Plus,
   Edit2,
-  MoreVertical,
-  ShieldCheck,
-  CheckCircle,
-  AlertCircle,
-  Save,
+  KeyRound,
+  UserCheck,
+  Power,
 } from 'lucide-react';
+import {
+  adminCreateStaff,
+  adminUpdateStaff,
+  adminResetStaffPassword,
+  adminSetStaffStatus,
+  switchToStaff,
+} from '@/app/actions/auth';
 import { clsx } from 'clsx';
 
 export default function SettingsPage() {
+  const router = useRouter();
   const {
     companySettings,
     updateCompanySettings,
     staffList,
-    addStaffMember,
-    updateStaffMember,
+    leads,
+    clients,
+    refreshData,
+    showToast,
   } = useCrm();
 
   const [isEditCompanyOpen, setIsEditCompanyOpen] = useState(false);
   const [isAddStaffOpen, setIsAddStaffOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
+  const [resetPasswordStaff, setResetPasswordStaff] = useState<Staff | null>(null);
 
   // Edit Company Form state
   const [companyForm, setCompanyForm] = useState({
@@ -41,18 +52,34 @@ export default function SettingsPage() {
     address: companySettings.address,
   });
 
-  // Add Staff Form state (Strictly Admin and Staff roles per requirements)
+  // Add Staff Form state
   const [staffForm, setStaffForm] = useState<{
     name: string;
     email: string;
     role: Role;
-    status: 'Active' | 'Inactive';
+    initialPassword: string;
+    confirmPassword: string;
   }>({
     name: '',
     email: '',
     role: 'Staff',
-    status: 'Active',
+    initialPassword: '',
+    confirmPassword: '',
   });
+  const [staffFormError, setStaffFormError] = useState<string | null>(null);
+  const [staffSaving, setStaffSaving] = useState(false);
+
+  // Edit Staff Form state
+  const [editStaffForm, setEditStaffForm] = useState<{
+    name: string;
+    email: string;
+    role: Role;
+    status: 'Active' | 'Inactive';
+  }>({ name: '', email: '', role: 'Staff', status: 'Active' });
+
+  // Reset Password Form state
+  const [resetPwForm, setResetPwForm] = useState({ password: '', confirm: '' });
+  const [resetPwError, setResetPwError] = useState<string | null>(null);
 
   const handleSaveCompany = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,22 +87,113 @@ export default function SettingsPage() {
     setIsEditCompanyOpen(false);
   };
 
-  const handleCreateStaff = (e: React.FormEvent) => {
+  const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffForm.name || !staffForm.email) return;
-    addStaffMember(staffForm);
+    setStaffFormError(null);
+    if (staffForm.initialPassword.length < 8) {
+      setStaffFormError('Password must be at least 8 characters');
+      return;
+    }
+    if (staffForm.initialPassword !== staffForm.confirmPassword) {
+      setStaffFormError('Passwords do not match');
+      return;
+    }
+    setStaffSaving(true);
+    const res = await adminCreateStaff({
+      name: staffForm.name,
+      email: staffForm.email,
+      role: staffForm.role,
+      initialPassword: staffForm.initialPassword,
+    });
+    setStaffSaving(false);
+    if (!res.success) {
+      setStaffFormError(res.error || 'Failed to create staff member');
+      return;
+    }
     setIsAddStaffOpen(false);
     setStaffForm({
       name: '',
       email: '',
       role: 'Staff',
-      status: 'Active',
+      initialPassword: '',
+      confirmPassword: '',
     });
+    await refreshData();
+    showToast('Staff Created', `${res.data?.name} has been added.`, 'success');
   };
 
-  const toggleStaffRole = (staff: Staff) => {
-    const nextRole: Role = staff.role === 'Admin' ? 'Staff' : 'Admin';
-    updateStaffMember(staff.id, { role: nextRole });
+  const handleEditStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff) return;
+    setStaffSaving(true);
+    const res = await adminUpdateStaff(editingStaff.id, editStaffForm);
+    setStaffSaving(false);
+    if (!res.success) {
+      showToast('Error', res.error || 'Failed to update staff', 'warning');
+      return;
+    }
+    setEditingStaff(null);
+    await refreshData();
+    showToast('Staff Updated', 'Staff details have been updated.', 'success');
+  };
+
+  const handleToggleStatus = async (staff: Staff) => {
+    const nextStatus = staff.status === 'Active' ? 'Inactive' : 'Active';
+    const res = await adminSetStaffStatus(staff.id, nextStatus);
+    if (!res.success) {
+      showToast('Error', res.error || 'Failed to update status', 'warning');
+      return;
+    }
+    await refreshData();
+    showToast('Status Updated', `${staff.name} is now ${nextStatus}.`, 'success');
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPasswordStaff) return;
+    setResetPwError(null);
+    if (resetPwForm.password.length < 8) {
+      setResetPwError('Password must be at least 8 characters');
+      return;
+    }
+    if (resetPwForm.password !== resetPwForm.confirm) {
+      setResetPwError('Passwords do not match');
+      return;
+    }
+    setStaffSaving(true);
+    const res = await adminResetStaffPassword(resetPasswordStaff.id, resetPwForm.password);
+    setStaffSaving(false);
+    if (!res.success) {
+      setResetPwError(res.error || 'Failed to reset password');
+      return;
+    }
+    const targetName = resetPasswordStaff.name;
+    setResetPasswordStaff(null);
+    setResetPwForm({ password: '', confirm: '' });
+    showToast('Password Reset', `Password updated and active sessions cleared for ${targetName}.`, 'success');
+  };
+
+  const handleSwitchToStaff = async (staffId: string) => {
+    const res = await switchToStaff(staffId);
+    if (res.success) {
+      router.push(res.redirectTo);
+      router.refresh();
+    } else {
+      showToast('Error', res.error || 'Failed to switch account', 'warning');
+    }
+  };
+
+  const getAssignedCount = (staffId: string) => {
+    const lCount = leads.filter((l) => l.assignedStaffId === staffId).length;
+    const cCount = clients.filter((c) => c.assignedStaffId === staffId).length;
+    return { leads: lCount, clients: cCount };
+  };
+
+  const formatLastLogin = (val?: string | Date | null) => {
+    if (!val) return 'Never';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return 'Never';
+    return d.toLocaleString();
   };
 
   return (
@@ -174,40 +292,77 @@ export default function SettingsPage() {
 
           {/* Mobile Staff Cards View */}
           <div className="block sm:hidden divide-y divide-[#EBEDF5] dark:divide-[#23284B]">
-            {staffList.map((staff, idx) => (
-              <div key={staff.id} className="py-3.5 space-y-2.5 first:pt-0 last:pb-0">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={clsx(
-                        'w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs',
-                        staff.avatarBg
-                      )}
+            {staffList.map((staff) => {
+              const counts = getAssignedCount(staff.id);
+              return (
+                <div key={staff.id} className="py-3.5 space-y-2.5 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={clsx(
+                          'w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs',
+                          staff.avatarBg
+                        )}
+                      >
+                        {staff.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs text-crm-navy dark:text-[#F3F4F8] truncate">{staff.name}</div>
+                        <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF] truncate">{staff.email}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StatusBadge status={staff.role} />
+                      <StatusBadge status={staff.status} />
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-crm-slate dark:text-[#9DA3BF] flex items-center justify-between">
+                    <span>Leads: {counts.leads} · Clients: {counts.clients}</span>
+                    <span>Last login: {formatLastLogin(staff.lastLoginAt)}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-[#23284B]">
+                    <button
+                      onClick={() => {
+                        setEditingStaff(staff);
+                        setEditStaffForm({
+                          name: staff.name,
+                          email: staff.email,
+                          role: staff.role,
+                          status: staff.status,
+                        });
+                      }}
+                      className="text-xs text-crm-primary font-semibold hover:underline"
                     >
-                      {staff.initials}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-semibold text-xs text-crm-navy dark:text-[#F3F4F8] truncate">{staff.name}</div>
-                      <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF] truncate">{staff.email}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <StatusBadge status={staff.role} />
-                    <StatusBadge status={staff.status} />
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => {
+                        setResetPasswordStaff(staff);
+                        setResetPwForm({ password: '', confirm: '' });
+                        setResetPwError(null);
+                      }}
+                      className="text-xs text-amber-600 font-semibold hover:underline"
+                    >
+                      Reset Password
+                    </button>
+                    <button
+                      onClick={() => handleToggleStatus(staff)}
+                      className="text-xs text-slate-600 dark:text-[#9DA3BF] font-semibold hover:underline"
+                    >
+                      {staff.status === 'Active' ? 'Deactivate' : 'Activate'}
+                    </button>
+                    {staff.status === 'Active' && staff.role === 'Staff' && (
+                      <button
+                        onClick={() => handleSwitchToStaff(staff.id)}
+                        className="text-xs text-emerald-600 font-semibold hover:underline"
+                      >
+                        Switch
+                      </button>
+                    )}
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-[#23284B]">
-                  <span className="text-[11px] text-[#8E92BC] dark:text-[#9DA3BF]">User #{idx + 1}</span>
-                  <button
-                    onClick={() => toggleStaffRole(staff)}
-                    className="text-xs text-[#743CF5] dark:text-[#B47EFF] font-semibold hover:underline active:scale-95"
-                  >
-                    Switch to {staff.role === 'Admin' ? 'Staff' : 'Admin'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop Staff Table */}
@@ -215,54 +370,101 @@ export default function SettingsPage() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-crm-border dark:border-[#23284B] bg-slate-50/50 dark:bg-[#171B36] text-crm-slate dark:text-[#9DA3BF] font-medium">
-                  <th className="px-4 py-3 font-semibold uppercase tracking-wider w-12">#</th>
                   <th className="px-4 py-3 font-semibold uppercase tracking-wider">Name</th>
                   <th className="px-4 py-3 font-semibold uppercase tracking-wider">Email</th>
                   <th className="px-4 py-3 font-semibold uppercase tracking-wider">Role</th>
                   <th className="px-4 py-3 font-semibold uppercase tracking-wider">Status</th>
+                  <th className="px-4 py-3 font-semibold uppercase tracking-wider">Assigned</th>
+                  <th className="px-4 py-3 font-semibold uppercase tracking-wider">Last Login</th>
                   <th className="px-4 py-3 font-semibold uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-crm-border/60 dark:divide-[#23284B]">
-                {staffList.map((staff, idx) => (
-                  <tr key={staff.id} className="hover:bg-slate-50/80 dark:hover:bg-[#1C2142]/40 transition-colors">
-                    <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF] font-medium">{idx + 1}</td>
-                    <td className="px-4 py-3.5 font-semibold text-crm-navy dark:text-[#F3F4F8]">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={clsx(
-                            'w-7 h-7 rounded-full flex items-center justify-center font-bold text-[11px] shadow-xs',
-                            staff.avatarBg
-                          )}
-                        >
-                          {staff.initials}
+                {staffList.map((staff) => {
+                  const counts = getAssignedCount(staff.id);
+                  return (
+                    <tr key={staff.id} className="hover:bg-slate-50/80 dark:hover:bg-[#1C2142]/40 transition-colors">
+                      <td className="px-4 py-3.5 font-semibold text-crm-navy dark:text-[#F3F4F8]">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={clsx(
+                              'w-7 h-7 rounded-full flex items-center justify-center font-bold text-[11px] shadow-xs',
+                              staff.avatarBg
+                            )}
+                          >
+                            {staff.initials}
+                          </div>
+                          <span>{staff.name}</span>
                         </div>
-                        <span>{staff.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF]">{staff.email}</td>
-                    <td className="px-4 py-3.5">
-                      <button
-                        onClick={() => toggleStaffRole(staff)}
-                        title="Click to toggle between Admin and Staff"
-                        className="hover:opacity-80 transition-opacity"
-                      >
+                      </td>
+                      <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF]">{staff.email}</td>
+                      <td className="px-4 py-3.5">
                         <StatusBadge status={staff.role} />
-                      </button>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusBadge status={staff.status} />
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <button
-                        onClick={() => toggleStaffRole(staff)}
-                        className="text-xs text-crm-primary dark:text-[#B47EFF] font-semibold hover:underline"
-                      >
-                        Switch to {staff.role === 'Admin' ? 'Staff' : 'Admin'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge status={staff.status} />
+                      </td>
+                      <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF]">
+                        {counts.leads} leads · {counts.clients} clients
+                      </td>
+                      <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF]">
+                        {formatLastLogin(staff.lastLoginAt)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setEditingStaff(staff);
+                              setEditStaffForm({
+                                name: staff.name,
+                                email: staff.email,
+                                role: staff.role,
+                                status: staff.status,
+                              });
+                            }}
+                            title="Edit staff"
+                            className="p-1.5 rounded-lg border border-crm-border dark:border-[#23284B] text-crm-navy dark:text-[#F3F4F8] hover:text-crm-primary"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setResetPasswordStaff(staff);
+                              setResetPwForm({ password: '', confirm: '' });
+                              setResetPwError(null);
+                            }}
+                            title="Reset password"
+                            className="p-1.5 rounded-lg border border-crm-border dark:border-[#23284B] text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleToggleStatus(staff)}
+                            title={staff.status === 'Active' ? 'Deactivate' : 'Activate'}
+                            className={clsx(
+                              'p-1.5 rounded-lg border border-crm-border dark:border-[#23284B]',
+                              staff.status === 'Active'
+                                ? 'text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                                : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                            )}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                          </button>
+                          {staff.status === 'Active' && staff.role === 'Staff' && (
+                            <button
+                              onClick={() => handleSwitchToStaff(staff.id)}
+                              title="Switch to this account"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F5F0FF] dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B47EFF] font-semibold hover:opacity-90"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>Switch</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -368,30 +570,48 @@ export default function SettingsPage() {
             />
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Role *</label>
+            <select
+              value={staffForm.role}
+              onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value as Role })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
+            >
+              <option value="Staff">Staff</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Role *</label>
-              <select
-                value={staffForm.role}
-                onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value as Role })}
-                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
-              >
-                <option value="Staff">Staff</option>
-                <option value="Admin">Admin</option>
-              </select>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Initial Password *</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={staffForm.initialPassword}
+                onChange={(e) => setStaffForm({ ...staffForm, initialPassword: e.target.value })}
+                placeholder="Min 8 characters"
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Status</label>
-              <select
-                value={staffForm.status}
-                onChange={(e) => setStaffForm({ ...staffForm, status: e.target.value as 'Active' | 'Inactive' })}
-                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
-              >
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Confirm Password *</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={staffForm.confirmPassword}
+                onChange={(e) => setStaffForm({ ...staffForm, confirmPassword: e.target.value })}
+                placeholder="Re-enter password"
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
             </div>
           </div>
+
+          {staffFormError && (
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{staffFormError}</p>
+          )}
 
           <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 rounded-xl border border-blue-200/50 dark:border-blue-800/40 text-[11px] text-crm-slate dark:text-[#9DA3BF]">
             <strong>Permissions Note:</strong> Admin role grants access to company revenue, billing, staff administration, and reports. Staff role is restricted to assigned leads and tasks.
@@ -407,9 +627,133 @@ export default function SettingsPage() {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg shadow-sm"
+              disabled={staffSaving}
+              className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-60"
             >
-              Add Member
+              {staffSaving ? 'Adding...' : 'Add Member'}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* Edit Staff Modal */}
+      <FormDialog
+        isOpen={Boolean(editingStaff)}
+        onClose={() => setEditingStaff(null)}
+        title="Edit Team Member"
+        subtitle="Update name, email, role, or account status"
+      >
+        <form onSubmit={handleEditStaff} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Full Name *</label>
+            <input
+              type="text"
+              required
+              value={editStaffForm.name}
+              onChange={(e) => setEditStaffForm({ ...editStaffForm, name: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Email Address *</label>
+            <input
+              type="email"
+              required
+              value={editStaffForm.email}
+              onChange={(e) => setEditStaffForm({ ...editStaffForm, email: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Role</label>
+              <select
+                value={editStaffForm.role}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, role: e.target.value as Role })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              >
+                <option value="Staff">Staff</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Status</label>
+              <select
+                value={editStaffForm.status}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, status: e.target.value as 'Active' | 'Inactive' })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+          <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingStaff(null)}
+              className="px-4 py-2 border border-crm-border dark:border-[#23284B] text-xs font-semibold rounded-lg text-crm-slate dark:text-[#9DA3BF]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={staffSaving}
+              className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg disabled:opacity-60"
+            >
+              {staffSaving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* Reset Staff Password Modal */}
+      <FormDialog
+        isOpen={Boolean(resetPasswordStaff)}
+        onClose={() => setResetPasswordStaff(null)}
+        title={`Reset Password${resetPasswordStaff ? ` — ${resetPasswordStaff.name}` : ''}`}
+        subtitle="Setting a new password will immediately sign out all active sessions for this user"
+      >
+        <form onSubmit={handleResetPassword} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">New Password (min 8 chars) *</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={resetPwForm.password}
+              onChange={(e) => setResetPwForm({ ...resetPwForm, password: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Confirm Password *</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={resetPwForm.confirm}
+              onChange={(e) => setResetPwForm({ ...resetPwForm, confirm: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          {resetPwError && (
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{resetPwError}</p>
+          )}
+          <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setResetPasswordStaff(null)}
+              className="px-4 py-2 border border-crm-border dark:border-[#23284B] text-xs font-semibold rounded-lg text-crm-slate dark:text-[#9DA3BF]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={staffSaving}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg disabled:opacity-60"
+            >
+              {staffSaving ? 'Resetting...' : 'Reset Password'}
             </button>
           </div>
         </form>

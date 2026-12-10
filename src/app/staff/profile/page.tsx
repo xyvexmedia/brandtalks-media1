@@ -5,26 +5,46 @@ import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useCrm } from '@/context/CrmContext';
+import { changeOwnPassword } from '@/app/actions/auth';
 import {
-  User,
-  Mail,
-  ShieldCheck,
-  CheckCircle2,
-  Calendar,
   Users,
   Building2,
   CheckSquare,
   Award,
-  Sparkles,
+  KeyRound,
   LogOut,
 } from 'lucide-react';
-import Link from 'next/link';
 
 export default function StaffProfilePage() {
   const router = useRouter();
-  const { currentUser, staffList, setCurrentUser, logout, leads, clients, tasks } = useCrm();
+  const { currentUser, logout, leads, clients, tasks, showToast } = useCrm();
+  const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' });
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
 
-  const staffId = currentUser.id || 'staff-2';
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    if (pwForm.next.length < 8) {
+      setPwError('New password must be at least 8 characters');
+      return;
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      setPwError('Passwords do not match');
+      return;
+    }
+    setPwSaving(true);
+    const res = await changeOwnPassword(pwForm.current, pwForm.next);
+    setPwSaving(false);
+    if (!res.success) {
+      setPwError(res.error || 'Failed to update password');
+      return;
+    }
+    setPwForm({ current: '', next: '', confirm: '' });
+    showToast('Password Updated', 'Your password has been changed.', 'success');
+  };
+
+  const staffId = currentUser.id;
   const myLeads = leads.filter((l) => l.assignedStaffId === staffId);
   const myClients = clients.filter((c) => c.assignedStaffId === staffId);
   const myTasks = tasks.filter((t) => t.assignedStaffId === staffId);
@@ -73,9 +93,10 @@ export default function StaffProfilePage() {
 
           <button
             type="button"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               router.push('/login');
+              router.refresh();
             }}
             className="w-full mt-6 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
           >
@@ -121,47 +142,57 @@ export default function StaffProfilePage() {
             </div>
           </div>
 
-          {/* Persona Simulator */}
+          {/* Change Password */}
           <div className="bg-white rounded-xl border border-crm-border p-6 shadow-crm">
             <h3 className="text-base font-bold text-crm-navy mb-2 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Switch Active Persona</span>
+              <KeyRound className="w-4 h-4 text-crm-primary" />
+              <span>Change Password</span>
             </h3>
             <p className="text-xs text-crm-slate mb-4">
-              Switch between demo accounts to verify permission boundaries and personalized views.
+              Update your account password (minimum 8 characters).
             </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {staffList
-                .filter((staff) => staff.role !== 'Admin')
-                .map((staff) => (
-                  <button
-                    key={staff.id}
-                    onClick={() => setCurrentUser(staff)}
-                    className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
-                      currentUser.id === staff.id
-                        ? 'border-crm-primary ring-2 ring-crm-primary/20 bg-blue-50/40'
-                        : 'border-crm-border hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${staff.avatarBg}`}
-                      >
-                        {staff.initials}
-                      </div>
-                      <div>
-                        <div className="font-bold text-xs text-crm-navy">{staff.name}</div>
-                        <div className="text-[10px] text-crm-slate">{staff.role}</div>
-                      </div>
-                    </div>
-
-                    {currentUser.id === staff.id ? (
-                      <CheckCircle2 className="w-4 h-4 text-crm-primary" />
-                    ) : null}
-                  </button>
-                ))}
-            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3 max-w-md">
+              <div>
+                <label className="block text-xs font-semibold text-crm-navy mb-1">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={pwForm.current}
+                  onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-crm-border rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-crm-navy mb-1">New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={pwForm.next}
+                  onChange={(e) => setPwForm({ ...pwForm, next: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-crm-border rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-crm-navy mb-1">Confirm New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={pwForm.confirm}
+                  onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-crm-border rounded-lg"
+                />
+              </div>
+              {pwError && <p className="text-xs font-medium text-rose-600">{pwError}</p>}
+              <button
+                type="submit"
+                disabled={pwSaving}
+                className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg disabled:opacity-60"
+              >
+                {pwSaving ? 'Updating...' : 'Update Password'}
+              </button>
+            </form>
           </div>
         </div>
       </div>

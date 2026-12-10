@@ -8,15 +8,47 @@ datasource db {
 }
 
 model Staff {
+  id           String    @id @default(cuid())
+  name         String
+  initials     String
+  email        String    @unique
+  role         String    @default("Staff") // "Admin" | "Staff"
+  status       String    @default("Active") // "Active" | "Inactive"
+  avatarBg     String
+  passwordHash String?
+  lastLoginAt  DateTime?
+  sessions     Session[] @relation("SessionOwner")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Session {
+  id              String   @id @default(cuid())
+  token           String   @unique
+  staffId         String
+  staff           Staff    @relation("SessionOwner", fields: [staffId], references: [id], onDelete: Cascade)
+  actingAsStaffId String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+}
+
+model LoginAttempt {
   id        String   @id @default(cuid())
-  name      String
-  initials  String
-  email     String   @unique
-  role      String   @default("Staff") // "Admin" | "Staff"
-  status    String   @default("Active") // "Active" | "Inactive"
-  avatarBg  String
+  email     String
+  ip        String
+  success   Boolean
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+}
+
+model ActivityLog {
+  id              String   @id @default(cuid())
+  realUserId      String
+  effectiveUserId String
+  action          String
+  entity          String
+  entityId        String
+  details         String?
+  createdAt       DateTime @default(now())
 }
 
 model CompanySettings {

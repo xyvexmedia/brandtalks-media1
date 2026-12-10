@@ -14,16 +14,8 @@ import {
   Project,
 } from '@/types/crm';
 import {
-  INITIAL_STAFF,
-  INITIAL_LEADS,
-  INITIAL_CLIENTS,
-  INITIAL_PAYMENTS,
-  INITIAL_TASKS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_COMPANY_SETTINGS,
-  INITIAL_MEETINGS,
-  INITIAL_PROJECTS,
-} from '@/lib/demo-data';
+  logout as logoutAction,
+} from '@/app/actions/auth';
 import {
   getCrmData,
   createOrUpdateLead,
@@ -51,12 +43,39 @@ interface ToastNotice {
   type?: 'info' | 'notice' | 'warning' | 'success';
 }
 
+export interface InitialSession {
+  realUser: Staff;
+  effectiveUser: Staff;
+  isSwitched: boolean;
+}
+
+const EMPTY_STAFF: Staff = {
+  id: '',
+  name: '',
+  initials: '',
+  email: '',
+  role: 'Staff',
+  status: 'Active',
+  avatarBg: 'bg-slate-100 text-slate-700',
+};
+
+const EMPTY_COMPANY_SETTINGS: CompanySettings = {
+  companyName: '',
+  email: '',
+  phone: '',
+  address: '',
+};
+
 interface CrmContextType {
   currentUser: Staff;
-  setCurrentUser: (staff: Staff) => void;
+  realUser: Staff | null;
+  effectiveUser: Staff | null;
+  isSwitched: boolean;
   isAuthenticated: boolean;
   authLoaded: boolean;
-  logout: () => void;
+  isLoadingData: boolean;
+  refreshData: () => Promise<void>;
+  logout: () => Promise<void>;
   staffList: Staff[];
   leads: Lead[];
   clients: Client[];
@@ -69,6 +88,7 @@ interface CrmContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   toast: ToastNotice | null;
+  showToast: (title: string, message: string, type?: ToastNotice['type']) => void;
   showBackendNotice: (featureName: string) => void;
   clearToast: () => void;
   // Mutations
@@ -107,7 +127,6 @@ interface CrmContextType {
   updateMeeting: (id: string, updates: Partial<Meeting>) => void;
   addProject: (project: Omit<Project, 'id'>) => void;
   updateProject: (id: string, updates: Partial<Project>) => void;
-  resetToInitialDemo: () => void;
 }
 
 const CrmContext = createContext<CrmContextType | undefined>(undefined);
@@ -138,76 +157,74 @@ function getRandomAvatarBg(name: string): string {
   return AVATAR_COLORS[index];
 }
 
-export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [staffList, setStaffList] = useState<Staff[]>(INITIAL_STAFF);
-  const [currentUser, setCurrentUserState] = useState<Staff>(INITIAL_STAFF[0]); // Nihal (Admin)
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [authLoaded, setAuthLoaded] = useState<boolean>(false);
+export const CrmProvider: React.FC<{
+  children: React.ReactNode;
+  initialSession: InitialSession | null;
+}> = ({ children, initialSession }) => {
+  const realUser = initialSession?.realUser ?? null;
+  const effectiveUser = initialSession?.effectiveUser ?? null;
+  const isSwitched = initialSession?.isSwitched ?? false;
+  const currentUser = effectiveUser ?? EMPTY_STAFF;
+  const isAuthenticated = Boolean(effectiveUser);
+  const authLoaded = true;
 
-  const setCurrentUser = (staff: Staff) => {
-    setCurrentUserState(staff);
-    setIsAuthenticated(true);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('crm_current_user_id', staff.id);
-    }
-  };
-
-  const logout = () => {
-    setIsAuthenticated(false);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('crm_current_user_id');
-    }
-  };
-  const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
-  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
-  const [payments, setPayments] = useState<Payment[]>(INITIAL_PAYMENTS);
-  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
-  const [meetings, setMeetings] = useState<Meeting[]>(INITIAL_MEETINGS);
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [companySettings, setCompanySettings] = useState<CompanySettings>(INITIAL_COMPANY_SETTINGS);
+  const [staffList, setStaffList] = useState<Staff[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings>(EMPTY_COMPANY_SETTINGS);
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(Boolean(effectiveUser));
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [toast, setToast] = useState<ToastNotice | null>(null);
 
-  // Load live data from database on mount
-  useEffect(() => {
-    const savedUserId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
-    if (savedUserId) {
-      const initialMatch = INITIAL_STAFF.find((s) => s.id === savedUserId);
-      if (initialMatch) {
-        setCurrentUserState(initialMatch);
-        setIsAuthenticated(true);
+  const refreshData = async () => {
+    if (!effectiveUser?.id) return;
+    setIsLoadingData(true);
+    try {
+      const res = await getCrmData();
+      if (res.success && res.data) {
+        setStaffList(res.data.staffList || []);
+        setLeads(res.data.leads || []);
+        setClients(res.data.clients || []);
+        setPayments(res.data.payments || []);
+        setTasks(res.data.tasks || []);
+        setMeetings(res.data.meetings || []);
+        setProjects(res.data.projects || []);
+        setNotifications(res.data.notifications || []);
+        if (res.data.companySettings) setCompanySettings(res.data.companySettings);
       }
+    } catch (err) {
+      console.error('Failed to load CRM data from database:', err);
+    } finally {
+      setIsLoadingData(false);
     }
-    setAuthLoaded(true);
+  };
 
-    async function loadData() {
-      try {
-        const res = await getCrmData();
-        if (res.success && res.data) {
-          if (res.data.staffList?.length) {
-            setStaffList(res.data.staffList);
-            const persistedId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
-            const matchedUser = persistedId
-              ? res.data.staffList.find((s: Staff) => s.id === persistedId)
-              : null;
-            setCurrentUserState(matchedUser || res.data.staffList[0]);
-          }
-          if (res.data.leads) setLeads(res.data.leads);
-          if (res.data.clients) setClients(res.data.clients);
-          if (res.data.payments) setPayments(res.data.payments);
-          if (res.data.tasks) setTasks(res.data.tasks);
-          if (res.data.meetings) setMeetings(res.data.meetings);
-          if (res.data.projects) setProjects(res.data.projects);
-          if (res.data.notifications) setNotifications(res.data.notifications);
-          if (res.data.companySettings) setCompanySettings(res.data.companySettings);
-        }
-      } catch (err) {
-        console.error('Failed to load CRM data from database:', err);
-      }
+  const logout = async () => {
+    await logoutAction();
+    setStaffList([]);
+    setLeads([]);
+    setClients([]);
+    setPayments([]);
+    setTasks([]);
+    setMeetings([]);
+    setProjects([]);
+    setNotifications([]);
+    setCompanySettings(EMPTY_COMPANY_SETTINGS);
+  };
+
+  useEffect(() => {
+    if (effectiveUser?.id) {
+      refreshData();
+    } else {
+      setIsLoadingData(false);
     }
-    loadData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveUser?.id, isSwitched]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('crm_theme') as 'light' | 'dark' | null;
@@ -234,13 +251,17 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const showBackendNotice = (featureName: string) => {
+  const showToast = (title: string, message: string, type: ToastNotice['type'] = 'info') => {
     setToast({
       id: Date.now().toString(),
-      title: 'Action Saved',
-      message: `"${featureName}" has been updated in database.`,
-      type: 'success',
+      title,
+      message,
+      type,
     });
+  };
+
+  const showBackendNotice = (featureName: string) => {
+    showToast('Notice', `${featureName} is not available yet.`, 'info');
   };
 
   const clearToast = () => setToast(null);
@@ -536,26 +557,17 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const resetToInitialDemo = () => {
-    setStaffList(INITIAL_STAFF);
-    setCurrentUser(INITIAL_STAFF[0]);
-    setLeads(INITIAL_LEADS);
-    setClients(INITIAL_CLIENTS);
-    setPayments(INITIAL_PAYMENTS);
-    setTasks(INITIAL_TASKS);
-    setMeetings(INITIAL_MEETINGS);
-    setProjects(INITIAL_PROJECTS);
-    setNotifications(INITIAL_NOTIFICATIONS);
-    setCompanySettings(INITIAL_COMPANY_SETTINGS);
-  };
-
   return (
     <CrmContext.Provider
       value={{
         currentUser,
-        setCurrentUser,
+        realUser,
+        effectiveUser,
+        isSwitched,
         isAuthenticated,
         authLoaded,
+        isLoadingData,
+        refreshData,
         logout,
         staffList,
         leads,
@@ -569,6 +581,7 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         theme,
         toggleTheme,
         toast,
+        showToast,
         showBackendNotice,
         clearToast,
         addLead,
@@ -594,7 +607,6 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addStaffMember,
         updateStaffMember,
         updateCompanySettings,
-        resetToInitialDemo,
       }}
     >
       {children}

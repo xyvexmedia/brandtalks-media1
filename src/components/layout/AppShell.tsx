@@ -6,7 +6,8 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { BottomNav } from './BottomNav';
 import { useCrm } from '@/context/CrmContext';
-import { AlertCircle, X } from 'lucide-react';
+import { switchBackToAdmin, switchToStaff } from '@/app/actions/auth';
+import { AlertCircle, ArrowLeft, Eye, X } from 'lucide-react';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -17,9 +18,47 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode = false }) => {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { currentUser, isAuthenticated, authLoaded, toast, clearToast } = useCrm();
+  const [switching, setSwitching] = useState(false);
+  const {
+    currentUser,
+    realUser,
+    isSwitched,
+    staffList,
+    isAuthenticated,
+    authLoaded,
+    toast,
+    showToast,
+    clearToast,
+  } = useCrm();
 
   const isUnauthorizedAdminAccess = isAuthenticated && !isStaffMode && currentUser.role !== 'Admin';
+  const activeStaffTargets = staffList.filter((s) => s.status === 'Active' && s.role === 'Staff');
+
+  const handleSwitchStaff = async (staffId: string) => {
+    if (!staffId || switching) return;
+    setSwitching(true);
+    const res = await switchToStaff(staffId);
+    setSwitching(false);
+    if (res.success) {
+      router.push(res.redirectTo);
+      router.refresh();
+    } else {
+      showToast('Error', res.error || 'Failed to switch account', 'warning');
+    }
+  };
+
+  const handleSwitchBack = async () => {
+    if (switching) return;
+    setSwitching(true);
+    const res = await switchBackToAdmin();
+    setSwitching(false);
+    if (res.success) {
+      router.push(res.redirectTo);
+      router.refresh();
+    } else {
+      showToast('Error', res.error || 'Failed to switch back to admin', 'warning');
+    }
+  };
 
   useEffect(() => {
     if (!authLoaded) return;
@@ -47,6 +86,44 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-[240px]">
+        {/* Admin Impersonation Banner (never rendered for real Staff users) */}
+        {realUser?.role === 'Admin' && isSwitched && (
+          <div className="sticky top-0 z-40 bg-amber-500 text-slate-950 px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>
+                Viewing as <strong>{currentUser.name}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {activeStaffTargets.length > 1 && (
+                <select
+                  aria-label="Switch to another staff"
+                  value={currentUser.id}
+                  disabled={switching}
+                  onChange={(e) => handleSwitchStaff(e.target.value)}
+                  className="px-2.5 py-1 rounded-md bg-white/90 text-slate-900 text-xs font-semibold border border-amber-700/20 focus:outline-none cursor-pointer"
+                >
+                  {activeStaffTargets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Switch to: {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                disabled={switching}
+                onClick={handleSwitchBack}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-950 text-white hover:bg-slate-800 text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Admin</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Topbar: #FFFFFF with #EBEDF5 border */}
         <Topbar
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}

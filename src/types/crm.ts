@@ -8,6 +8,7 @@ export interface Staff {
   role: Role;
   status: 'Active' | 'Inactive';
   avatarBg: string;
+  lastLoginAt?: string | Date | null;
 }
 
 export type LeadStatus = 'New' | 'Contacted' | 'Interested' | 'Follow Up' | 'Not Interested' | 'Success';

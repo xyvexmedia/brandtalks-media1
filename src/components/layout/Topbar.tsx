@@ -7,13 +7,16 @@ import {
   Menu,
   Search,
   Bell,
-  CheckCircle2,
   LogOut,
   ChevronDown,
   Sun,
   Moon,
+  KeyRound,
+  UserCheck,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
+import { changeOwnPassword, switchToStaff } from '@/app/actions/auth';
+import { FormDialog } from '@/components/ui/FormDialog';
 import { clsx } from 'clsx';
 
 interface TopbarProps {
@@ -26,10 +29,12 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
   const router = useRouter();
   const {
     currentUser,
-    setCurrentUser,
+    realUser,
+    isSwitched,
     logout,
     staffList,
     notifications,
+    showToast,
     showBackendNotice,
     theme,
     toggleTheme,
@@ -37,8 +42,56 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
 
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifPreview, setShowNotifPreview] = useState(false);
+  const [showSwitchMenu, setShowSwitchMenu] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' });
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const activeStaffTargets = staffList.filter((s) => s.status === 'Active' && s.role === 'Staff');
+
+  const handleLogout = async () => {
+    setShowProfileMenu(false);
+    await logout();
+    router.push('/login');
+    router.refresh();
+  };
+
+  const handleSwitchStaff = async (staffId: string) => {
+    setShowSwitchMenu(false);
+    setShowProfileMenu(false);
+    const res = await switchToStaff(staffId);
+    if (res.success) {
+      router.push(res.redirectTo);
+      router.refresh();
+    } else {
+      showToast('Error', res.error || 'Failed to switch account', 'warning');
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    if (passwordForm.next.length < 8) {
+      setPasswordError('New password must be at least 8 characters');
+      return;
+    }
+    if (passwordForm.next !== passwordForm.confirm) {
+      setPasswordError('Passwords do not match');
+      return;
+    }
+    setPasswordSaving(true);
+    const res = await changeOwnPassword(passwordForm.current, passwordForm.next);
+    setPasswordSaving(false);
+    if (!res.success) {
+      setPasswordError(res.error || 'Failed to update password');
+      return;
+    }
+    setIsChangePasswordOpen(false);
+    setPasswordForm({ current: '', next: '', confirm: '' });
+    showToast('Password Updated', 'Your password has been changed successfully.', 'success');
+  };
 
   return (
     <header className="sticky top-0 z-30 h-16 bg-[#080A0F] lg:bg-white lg:dark:bg-[#12152B] border-b border-white/[0.06] lg:border-[#EBEDF5] lg:dark:border-[#23284B] px-4 sm:px-6 flex items-center justify-between shadow-2xs transition-colors duration-200">
@@ -155,6 +208,54 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
           )}
         </div>
 
+        {/* Admin Switch Account Dropdown (only rendered for real Admin) */}
+        {realUser?.role === 'Admin' && !isSwitched && activeStaffTargets.length > 0 && (
+          <div className="relative hidden md:block">
+            <button
+              onClick={() => {
+                setShowSwitchMenu(!showSwitchMenu);
+                setShowProfileMenu(false);
+                setShowNotifPreview(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#EBEDF5] dark:border-[#272E54] bg-slate-50/80 dark:bg-[#171B36] hover:bg-slate-100 dark:hover:bg-[#1C2142] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] transition-colors"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
+              <span>Switch account</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#73788D]" />
+            </button>
+
+            {showSwitchMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowSwitchMenu(false)} />
+                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#151934] rounded-2xl shadow-2xl border border-[#EBEDF5] dark:border-[#272E54] p-2 z-50">
+                  <div className="px-2.5 py-1.5 border-b border-[#EBEDF5] dark:border-[#23284B] mb-1">
+                    <p className="text-[10px] font-bold text-[#73788D] dark:text-[#9DA3BF] uppercase tracking-wider">
+                      Switch to Staff Account
+                    </p>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-0.5">
+                    {activeStaffTargets.map((staff) => (
+                      <button
+                        key={staff.id}
+                        onClick={() => handleSwitchStaff(staff.id)}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8] transition-colors text-left"
+                      >
+                        <div className={clsx('w-6 h-6 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0', staff.avatarBg)}>
+                          {staff.initials}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold truncate">{staff.name}</div>
+                          <div className="text-[10px] text-[#73788D] dark:text-[#9DA3BF]">{staff.role}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {/* User Profile Menu (Desktop) */}
         <div className="relative hidden lg:block">
           <button
@@ -194,60 +295,94 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
                   </span>
                 </div>
 
-                {/* Role Switcher Demo (Admin Portal only) */}
-                {!isStaffMode && currentUser.role === 'Admin' && (
-                  <div className="p-2 border-b border-[#EBEDF5] dark:border-[#23284B]">
-                    <p className="text-[10px] font-bold text-[#73788D] dark:text-[#9DA3BF] uppercase tracking-wider mb-1.5">
-                      Simulate Persona
-                    </p>
-                    <div className="space-y-1">
-                      {staffList.slice(0, 2).map((staff) => (
-                        <button
-                          key={staff.id}
-                          onClick={() => {
-                            setCurrentUser(staff);
-                            setShowProfileMenu(false);
-                            if (staff.role === 'Admin') {
-                              router.push('/dashboard');
-                            } else {
-                              router.push('/staff/dashboard');
-                            }
-                          }}
-                          className={clsx(
-                            'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                            currentUser.id === staff.id
-                              ? 'bg-gradient-to-r from-[#743CF5] to-[#A65CFF] text-white font-bold shadow-xs'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8]'
-                          )}
-                        >
-                          <span>{staff.name} ({staff.role})</span>
-                          {currentUser.id === staff.id && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {/* Actions */}
                 <div className="p-1 space-y-0.5 text-xs">
-                  <Link
-                    href="/login"
+                  <button
+                    type="button"
                     onClick={() => {
-                      logout();
                       setShowProfileMenu(false);
+                      setPasswordError(null);
+                      setIsChangePasswordOpen(true);
                     }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[#17182D] dark:text-[#F3F4F8] hover:bg-slate-50 dark:hover:bg-[#1E2347] transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[#73788D]" />
+                    <span>Change Password</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
                     className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
-                  </Link>
+                  </button>
                 </div>
               </div>
             </>
           )}
         </div>
+
+      <FormDialog
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        title="Change Password"
+        subtitle="Update your account password"
+      >
+        <form onSubmit={handleChangePassword} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Current Password</label>
+            <input
+              type="password"
+              required
+              value={passwordForm.current}
+              onChange={(e) => setPasswordForm({ ...passwordForm, current: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">New Password (min 8 chars)</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={passwordForm.next}
+              onChange={(e) => setPasswordForm({ ...passwordForm, next: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Confirm New Password</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={passwordForm.confirm}
+              onChange={(e) => setPasswordForm({ ...passwordForm, confirm: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+          {passwordError && (
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{passwordError}</p>
+          )}
+          <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsChangePasswordOpen(false)}
+              className="px-4 py-2 border border-crm-border dark:border-[#23284B] text-xs font-semibold rounded-lg text-crm-slate dark:text-[#9DA3BF]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={passwordSaving}
+              className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg disabled:opacity-60"
+            >
+              {passwordSaving ? 'Saving...' : 'Update Password'}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
       </div>
     </header>
   );
