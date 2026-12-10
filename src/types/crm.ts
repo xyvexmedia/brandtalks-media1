@@ -8,6 +8,11 @@ export interface Staff {
   role: Role;
   status: 'Active' | 'Inactive';
   avatarBg: string;
+  avatarUrl?: string | null;
+  phone?: string | null;
+  jobTitle?: string | null;
+  bio?: string | null;
+  twoFactorEnabled?: boolean;
   lastLoginAt?: string | Date | null;
 }
 

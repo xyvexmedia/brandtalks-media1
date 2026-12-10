@@ -5,7 +5,9 @@ import {
   AuthError,
   logActivity,
   requireAdmin,
+  requireRealAdmin,
   requireUser,
+  verifyPassword,
   type AuthSession,
 } from '@/lib/auth';
 import {
@@ -132,6 +134,11 @@ export async function getCrmData() {
           role: true,
           status: true,
           avatarBg: true,
+          avatarUrl: true,
+          phone: isAdmin,
+          jobTitle: true,
+          bio: isAdmin,
+          twoFactorEnabled: isAdmin,
           lastLoginAt: isAdmin,
         },
       }),
@@ -175,6 +182,11 @@ export async function getCrmData() {
       role: (s.role === 'Admin' ? 'Admin' : 'Staff') as Role,
       status: (s.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
       avatarBg: s.avatarBg,
+      avatarUrl: s.avatarUrl ?? null,
+      phone: isAdmin && 'phone' in s ? (s.phone ?? null) : null,
+      jobTitle: s.jobTitle ?? null,
+      bio: isAdmin && 'bio' in s ? (s.bio ?? null) : null,
+      twoFactorEnabled: isAdmin && 'twoFactorEnabled' in s ? Boolean(s.twoFactorEnabled) : false,
       lastLoginAt: isAdmin && 'lastLoginAt' in s ? s.lastLoginAt : null,
     }));
 
@@ -1215,13 +1227,188 @@ export async function getActivityLogsAction(staffIdFilter?: string) {
           }
         : {};
 
-    const logs = await prisma.activityLog.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: 200,
+    const [logs, activeSessionRows] = await Promise.all([
+      prisma.activityLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      prisma.session.findMany({
+        where: { expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          staff: {
+            select: {
+              id: true,
+              name: true,
+              initials: true,
+              role: true,
+              status: true,
+              avatarBg: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const seenStaffIds = new Set<string>();
+    const activeUsers: Array<{
+      id: string;
+      name: string;
+      initials: string;
+      role: string;
+      avatarBg: string;
+      avatarUrl: string | null;
+      sessionCreatedAt: Date;
+    }> = [];
+
+    for (const s of activeSessionRows) {
+      if (!s.staff || s.staff.status !== 'Active' || seenStaffIds.has(s.staff.id)) continue;
+      seenStaffIds.add(s.staff.id);
+      activeUsers.push({
+        id: s.staff.id,
+        name: s.staff.name,
+        initials: s.staff.initials,
+        role: s.staff.role,
+        avatarBg: s.staff.avatarBg,
+        avatarUrl: s.staff.avatarUrl ?? null,
+        sessionCreatedAt: s.createdAt,
+      });
+    }
+
+    return { success: true as const, data: logs, activeUsers };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export type ClearDataScope =
+  | 'leads'
+  | 'clients'
+  | 'payments'
+  | 'tasks_meetings'
+  | 'projects'
+  | 'notifications_logs'
+  | 'all';
+
+export async function getDataCountsAction() {
+  try {
+    await requireRealAdmin();
+    const [leads, clients, payments, tasks, meetings, projects, notifications, activityLogs] =
+      await Promise.all([
+        prisma.lead.count(),
+        prisma.client.count(),
+        prisma.payment.count(),
+        prisma.task.count(),
+        prisma.meeting.count(),
+        prisma.project.count(),
+        prisma.notificationItem.count(),
+        prisma.activityLog.count(),
+      ]);
+
+    return {
+      success: true as const,
+      data: {
+        leads,
+        clients,
+        payments,
+        tasks,
+        meetings,
+        projects,
+        notifications,
+        activityLogs,
+      },
+    };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function adminClearDataAction(input: { scope: ClearDataScope; password: string }) {
+  try {
+    const session = await requireRealAdmin();
+    if (session.effectiveUser.role !== 'Admin') {
+      return { success: false as const, error: 'Only Admin can clear data' };
+    }
+
+    if (!input.password || typeof input.password !== 'string') {
+      return { success: false as const, error: 'Admin password is required to clear data' };
+    }
+
+    const adminStaff = await prisma.staff.findUnique({
+      where: { id: session.realUser.id },
+      select: { id: true, passwordHash: true, role: true, status: true },
     });
 
-    return { success: true as const, data: logs };
+    if (
+      !adminStaff ||
+      adminStaff.role !== 'Admin' ||
+      adminStaff.status !== 'Active' ||
+      !adminStaff.passwordHash ||
+      !(await verifyPassword(input.password, adminStaff.passwordHash))
+    ) {
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'DATA_CLEAR_DENIED',
+        entity: 'System',
+        entityId: input.scope,
+        details: `Failed password verification attempting to clear ${input.scope}`,
+      });
+      return { success: false as const, error: 'Incorrect admin password' };
+    }
+
+    const scope = input.scope;
+    const deleted: Record<string, number> = {};
+
+    await prisma.$transaction(async (tx) => {
+      if (scope === 'leads' || scope === 'all') {
+        const notes = await tx.leadNote.deleteMany({});
+        const followUps = await tx.leadFollowUp.deleteMany({});
+        const leads = await tx.lead.deleteMany({});
+        deleted.leadNotes = notes.count;
+        deleted.leadFollowUps = followUps.count;
+        deleted.leads = leads.count;
+      }
+      if (scope === 'clients' || scope === 'all') {
+        const activities = await tx.clientActivity.deleteMany({});
+        const clients = await tx.client.deleteMany({});
+        deleted.clientActivities = activities.count;
+        deleted.clients = clients.count;
+      }
+      if (scope === 'payments' || scope === 'all') {
+        const payments = await tx.payment.deleteMany({});
+        deleted.payments = payments.count;
+      }
+      if (scope === 'tasks_meetings' || scope === 'all') {
+        const tasks = await tx.task.deleteMany({});
+        const meetings = await tx.meeting.deleteMany({});
+        deleted.tasks = tasks.count;
+        deleted.meetings = meetings.count;
+      }
+      if (scope === 'projects' || scope === 'all') {
+        const projects = await tx.project.deleteMany({});
+        deleted.projects = projects.count;
+      }
+      if (scope === 'notifications_logs' || scope === 'all') {
+        const notifications = await tx.notificationItem.deleteMany({});
+        const logs = await tx.activityLog.deleteMany({});
+        deleted.notifications = notifications.count;
+        deleted.activityLogs = logs.count;
+      }
+    });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: scope === 'all' ? 'FULL_DATA_CLEAR' : 'DATA_CLEAR',
+      entity: 'System',
+      entityId: scope,
+      details: `${session.realUser.name} cleared ${scope} data (${JSON.stringify(deleted)})`,
+    });
+
+    return { success: true as const, deleted };
   } catch (err) {
     return handleActionError(err);
   }

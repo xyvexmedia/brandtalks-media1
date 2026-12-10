@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Menu,
   Search,
   Bell,
   LogOut,
@@ -13,10 +12,12 @@ import {
   Moon,
   KeyRound,
   UserCheck,
+  UserCog,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
 import { changeOwnPassword, switchToStaff } from '@/app/actions/auth';
 import { FormDialog } from '@/components/ui/FormDialog';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { clsx } from 'clsx';
 
 interface TopbarProps {
@@ -95,24 +96,15 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
 
   return (
     <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#080A0F] lg:dark:bg-[#12152B] border-b border-[#EBEDF5] dark:border-white/[0.06] lg:dark:border-[#23284B] px-4 sm:px-6 flex items-center justify-between shadow-2xs transition-colors duration-200">
-      {/* Left: Sidebar toggle, Mobile Brand Logo & Desktop Breadcrumb */}
+      {/* Left: Mobile Brand Logo & Desktop Breadcrumb */}
       <div className="flex items-center gap-3">
-        <button
-          onClick={onToggleSidebar}
-          className="w-10 h-10 rounded-full bg-slate-100 dark:bg-[#131620] border border-[#EBEDF5] dark:border-white/10 text-[#17182D] dark:text-white/90 hover:bg-slate-200 dark:hover:bg-[#1C2030] flex items-center justify-center transition-colors lg:hidden active:scale-95"
-          aria-label="Toggle navigation"
-        >
-          <Menu className="w-4.5 h-4.5" />
-        </button>
-
-        {/* Mobile Brand Logo + Vertical Divider */}
+        {/* Mobile Brand Logo */}
         <Link href={isStaffMode ? '/staff/dashboard' : '/dashboard'} className="lg:hidden flex items-center gap-3">
           <img
             src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/${theme === 'dark' ? 'brandtalks-white.png' : 'brandtalks-black.png'}?v=2`}
             alt="Brandtalks Media"
             className="h-6 w-auto object-contain max-w-[105px]"
           />
-          <span className="h-6 w-px bg-[#EBEDF5] dark:bg-white/15" aria-hidden="true" />
         </Link>
 
         {/* Desktop Topbar Breadcrumb: keeps only 1 main Dashboard heading on page */}
@@ -208,18 +200,19 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
           )}
         </div>
 
-        {/* Admin Switch Account Dropdown (only rendered for real Admin) */}
+        {/* Admin Switch Account Dropdown (desktop only; mobile uses the Bottom Sheet Menu) */}
         {realUser?.role === 'Admin' && !isSwitched && activeStaffTargets.length > 0 && (
-          <div className="relative hidden md:block">
+          <div className="relative hidden lg:block">
             <button
               onClick={() => {
                 setShowSwitchMenu(!showSwitchMenu);
                 setShowProfileMenu(false);
                 setShowNotifPreview(false);
               }}
+              aria-label="Switch to staff account"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#EBEDF5] dark:border-[#272E54] bg-slate-50/80 dark:bg-[#171B36] hover:bg-slate-100 dark:hover:bg-[#1C2142] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] transition-colors"
             >
-              <UserCheck className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
+              <UserCheck className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF] shrink-0" />
               <span>Switch account</span>
               <ChevronDown className="w-3.5 h-3.5 text-[#73788D]" />
             </button>
@@ -240,9 +233,13 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
                         onClick={() => handleSwitchStaff(staff.id)}
                         className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8] transition-colors text-left"
                       >
-                        <div className={clsx('w-6 h-6 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0', staff.avatarBg)}>
-                          {staff.initials}
-                        </div>
+                        <UserAvatar
+                          name={staff.name}
+                          initials={staff.initials}
+                          avatarBg={staff.avatarBg}
+                          avatarUrl={staff.avatarUrl}
+                          size="xs"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold truncate">{staff.name}</div>
                           <div className="text-[10px] text-[#73788D] dark:text-[#9DA3BF]">{staff.role}</div>
@@ -265,9 +262,13 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
             }}
             className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-[#743CF5]/20 transition-all active:scale-95"
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#743CF5] to-[#A65CFF] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-              {currentUser.initials}
-            </div>
+            <UserAvatar
+              name={currentUser.name}
+              initials={currentUser.initials}
+              avatarBg="bg-gradient-to-tr from-[#743CF5] to-[#A65CFF] text-white shadow-xs"
+              avatarUrl={currentUser.avatarUrl}
+              size="sm"
+            />
             <div className="hidden xl:flex flex-col text-left">
               <span className="text-xs font-bold text-[#17182D] dark:text-[#F3F4F8] leading-none">
                 {currentUser.name}
@@ -297,6 +298,14 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
 
                 {/* Actions */}
                 <div className="p-1 space-y-0.5 text-xs">
+                  <Link
+                    href={isStaffMode ? '/staff/profile' : '/profile'}
+                    onClick={() => setShowProfileMenu(false)}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[#17182D] dark:text-[#F3F4F8] hover:bg-slate-50 dark:hover:bg-[#1E2347] transition-colors"
+                  >
+                    <UserCog className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
+                    <span>Edit Profile &amp; 2FA</span>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {

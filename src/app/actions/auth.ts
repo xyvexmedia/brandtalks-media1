@@ -1,6 +1,8 @@
 "use server";
 
-import { headers } from 'next/headers';
+import crypto from 'crypto';
+import { cookies, headers } from 'next/headers';
+import QRCode from 'qrcode';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import {
@@ -16,7 +18,17 @@ import {
   toSafeStaff,
   verifyPassword,
 } from '@/lib/auth';
+import {
+  generateBackupCodes,
+  generateOtpAuthUri,
+  generateTotpSecret,
+  hashBackupCode,
+  verifyTotpToken,
+} from '@/lib/totp';
 import type { Role } from '@/types/crm';
+
+const TWO_FA_CHALLENGE_COOKIE = 'crm_2fa_challenge';
+const TWO_FA_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 const AVATAR_COLORS = [
   'bg-blue-100 text-blue-700',
@@ -59,18 +71,59 @@ const passwordSchema = z
   .min(8, 'Password must be at least 8 characters')
   .max(128, 'Password must be at most 128 characters');
 
+const optionalStaffEmailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine((val) => val === '' || z.string().email().safeParse(val).success, {
+    message: 'Valid email is required',
+  })
+  .optional()
+  .nullable()
+  .transform((val) => (val ? val.toLowerCase() : null));
+
 const createStaffSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
-  email: z.string().trim().email('Valid email is required').max(254),
+  email: optionalStaffEmailSchema,
   role: z.enum(['Admin', 'Staff']),
   initialPassword: passwordSchema,
 });
 
+const avatarUrlSchema = z
+  .string()
+  .max(600_000, 'Profile image is too large (max ~400KB)')
+  .refine(
+    (val) =>
+      val.startsWith('data:image/png;base64,') ||
+      val.startsWith('data:image/jpeg;base64,') ||
+      val.startsWith('data:image/webp;base64,') ||
+      val.startsWith('data:image/gif;base64,'),
+    'Invalid image format'
+  )
+  .nullable()
+  .optional();
+
+const updateOwnProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(100),
+  email: optionalStaffEmailSchema,
+  phone: z.string().trim().max(40).nullable().optional(),
+  jobTitle: z.string().trim().max(80).nullable().optional(),
+  bio: z.string().trim().max(400).nullable().optional(),
+  avatarUrl: avatarUrlSchema,
+  avatarBg: z.string().trim().max(80).optional(),
+});
+
 const updateStaffSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
-  email: z.string().trim().email().max(254).optional(),
+  email: optionalStaffEmailSchema,
   role: z.enum(['Admin', 'Staff']).optional(),
   status: z.enum(['Active', 'Inactive']).optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  jobTitle: z.string().trim().max(80).nullable().optional(),
+  bio: z.string().trim().max(400).nullable().optional(),
+  avatarUrl: avatarUrlSchema,
+  avatarBg: z.string().trim().max(80).optional(),
+  resetTwoFactor: z.boolean().optional(),
 });
 
 function handleAuthError(err: unknown, fallback = 'Something went wrong') {
@@ -108,7 +161,7 @@ export async function login(email: string, password: string) {
         action: 'LOGIN_BLOCKED',
         entity: 'Staff',
         entityId: normalizedEmail,
-        details: `Rate limit exceeded from IP ${ip}`,
+        details: `Rate limit exceeded for ${normalizedEmail}`,
       });
       return {
         success: false as const,
@@ -136,9 +189,44 @@ export async function login(email: string, password: string) {
         action: 'LOGIN_FAILED',
         entity: 'Staff',
         entityId: staff?.id ?? normalizedEmail,
-        details: `Failed login for ${normalizedEmail} from IP ${ip}`,
+        details: `Failed login attempt for ${normalizedEmail}`,
       });
       return { success: false as const, error: 'Invalid email or password' };
+    }
+
+    if (staff.twoFactorEnabled && staff.twoFactorSecret) {
+      // Clean up expired challenges for this user
+      await prisma.twoFactorChallenge.deleteMany({
+        where: {
+          OR: [{ staffId: staff.id }, { expiresAt: { lte: new Date() } }],
+        },
+      });
+
+      const challengeToken = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + TWO_FA_CHALLENGE_TTL_MS);
+
+      await prisma.twoFactorChallenge.create({
+        data: {
+          token: challengeToken,
+          staffId: staff.id,
+          expiresAt,
+        },
+      });
+
+      const cookieStore = await cookies();
+      cookieStore.set(TWO_FA_CHALLENGE_COOKIE, challengeToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        expires: expiresAt,
+      });
+
+      return {
+        success: true as const,
+        requiresTwoFactor: true as const,
+        email: staff.email,
+      };
     }
 
     await prisma.loginAttempt.create({
@@ -158,13 +246,121 @@ export async function login(email: string, password: string) {
       action: 'LOGIN',
       entity: 'Staff',
       entityId: staff.id,
-      details: `Logged in from IP ${ip}`,
+      details: `${staff.name} (${staff.role}) logged in`,
+    });
+
+    return {
+      success: true as const,
+      requiresTwoFactor: false as const,
+      role: (staff.role === 'Admin' ? 'Admin' : 'Staff') as Role,
+    };
+  } catch (err) {
+    return handleAuthError(err);
+  }
+}
+
+export async function verifyTwoFactorLogin(code: string) {
+  try {
+    const cleanedCode = (code || '').trim();
+    if (!cleanedCode) {
+      return { success: false as const, error: 'Verification code is required' };
+    }
+
+    const cookieStore = await cookies();
+    const challengeToken = cookieStore.get(TWO_FA_CHALLENGE_COOKIE)?.value;
+    if (!challengeToken) {
+      return { success: false as const, error: 'Verification session expired. Please sign in again.' };
+    }
+
+    const challenge = await prisma.twoFactorChallenge.findUnique({
+      where: { token: challengeToken },
+      include: { staff: true },
+    });
+
+    if (!challenge || challenge.expiresAt <= new Date() || !challenge.staff || challenge.staff.status !== 'Active') {
+      if (challenge) {
+        await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+      }
+      cookieStore.delete(TWO_FA_CHALLENGE_COOKIE);
+      return { success: false as const, error: 'Verification session expired. Please sign in again.' };
+    }
+
+    const staff = challenge.staff;
+    const ip = await getClientIp();
+    let verified = false;
+    let usedBackupCode = false;
+    let remainingBackupHashes: string[] | null = null;
+
+    if (staff.twoFactorSecret && verifyTotpToken(staff.twoFactorSecret, cleanedCode)) {
+      verified = true;
+    } else if (staff.twoFactorBackupCodes) {
+      try {
+        const storedHashes: string[] = JSON.parse(staff.twoFactorBackupCodes);
+        const candidateHash = hashBackupCode(cleanedCode);
+        const matchIndex = storedHashes.findIndex((h) => h === candidateHash);
+        if (matchIndex !== -1) {
+          verified = true;
+          usedBackupCode = true;
+          remainingBackupHashes = storedHashes.filter((_, idx) => idx !== matchIndex);
+        }
+      } catch {
+        // ignore malformed backup codes
+      }
+    }
+
+    if (!verified) {
+      await prisma.loginAttempt.create({
+        data: { email: staff.email ?? staff.name, ip, success: false },
+      });
+      return { success: false as const, error: 'Invalid authentication or backup code' };
+    }
+
+    await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+    cookieStore.delete(TWO_FA_CHALLENGE_COOKIE);
+
+    await prisma.loginAttempt.create({
+      data: { email: staff.email ?? staff.name, ip, success: true },
+    });
+
+    await prisma.staff.update({
+      where: { id: staff.id },
+      data: {
+        lastLoginAt: new Date(),
+        ...(usedBackupCode && remainingBackupHashes !== null
+          ? { twoFactorBackupCodes: JSON.stringify(remainingBackupHashes) }
+          : {}),
+      },
+    });
+
+    await createSession(staff.id);
+
+    await logActivity({
+      realUserId: staff.id,
+      effectiveUserId: staff.id,
+      action: 'LOGIN_2FA',
+      entity: 'Staff',
+      entityId: staff.id,
+      details: `${staff.name} (${staff.role}) logged in with 2FA${usedBackupCode ? ' (backup code)' : ''}`,
     });
 
     return {
       success: true as const,
       role: (staff.role === 'Admin' ? 'Admin' : 'Staff') as Role,
     };
+  } catch (err) {
+    return handleAuthError(err);
+  }
+}
+
+export async function cancelTwoFactorLogin() {
+  try {
+    const cookieStore = await cookies();
+    const challengeToken = cookieStore.get(TWO_FA_CHALLENGE_COOKIE)?.value;
+    if (challengeToken) {
+      await prisma.twoFactorChallenge.deleteMany({ where: { token: challengeToken } }).catch(() => {});
+    }
+    cookieStore.delete(TWO_FA_CHALLENGE_COOKIE);
+    return { success: true as const };
   } catch (err) {
     return handleAuthError(err);
   }
@@ -235,6 +431,229 @@ export async function changeOwnPassword(currentPassword: string, newPassword: st
   }
 }
 
+export async function updateOwnProfile(input: {
+  name: string;
+  email: string;
+  phone?: string | null;
+  jobTitle?: string | null;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  avatarBg?: string;
+}) {
+  try {
+    const session = await requireUser();
+    const parsed = updateOwnProfileSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false as const,
+        error: parsed.error.issues[0]?.message || 'Invalid profile details',
+      };
+    }
+
+    const targetId = session.effectiveUser.id;
+    const normalizedEmail = parsed.data.email ?? null;
+    if (normalizedEmail) {
+      const conflict = await prisma.staff.findFirst({
+        where: { email: normalizedEmail, id: { not: targetId } },
+        select: { id: true },
+      });
+      if (conflict) {
+        return { success: false as const, error: 'Email is already in use by another user' };
+      }
+    }
+
+    const updated = await prisma.staff.update({
+      where: { id: targetId },
+      data: {
+        name: parsed.data.name,
+        initials: computeInitials(parsed.data.name),
+        email: normalizedEmail,
+        phone: parsed.data.phone || null,
+        jobTitle: parsed.data.jobTitle || null,
+        bio: parsed.data.bio || null,
+        ...(parsed.data.avatarUrl !== undefined ? { avatarUrl: parsed.data.avatarUrl } : {}),
+        ...(parsed.data.avatarBg ? { avatarBg: parsed.data.avatarBg } : {}),
+      },
+    });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'UPDATE_PROFILE',
+      entity: 'Staff',
+      entityId: updated.id,
+      details: `${updated.name} updated profile details`,
+    });
+
+    return { success: true as const, data: toSafeStaff(updated) };
+  } catch (err) {
+    return handleAuthError(err);
+  }
+}
+
+export async function beginTwoFactorSetup() {
+  try {
+    const session = await requireUser();
+    const user = session.realUser;
+    const secret = generateTotpSecret();
+    const otpAuthUri = generateOtpAuthUri({
+      secret,
+      accountEmail: user.email || user.name,
+      issuer: 'Brandtalks Media CRM',
+    });
+    const qrDataUrl = await QRCode.toDataURL(otpAuthUri, {
+      width: 220,
+      margin: 2,
+      color: { dark: '#0D102B', light: '#FFFFFF' },
+    });
+
+    return {
+      success: true as const,
+      secret,
+      qrDataUrl,
+      otpAuthUri,
+    };
+  } catch (err) {
+    return handleAuthError(err, 'Failed to initialize two-step verification');
+  }
+}
+
+export async function confirmTwoFactorSetup(secret: string, code: string) {
+  try {
+    const session = await requireUser();
+    if (!secret || typeof secret !== 'string' || !code || typeof code !== 'string') {
+      return { success: false as const, error: 'Secret and verification code are required' };
+    }
+
+    if (!verifyTotpToken(secret, code)) {
+      return { success: false as const, error: 'Invalid 6-digit verification code. Please try again.' };
+    }
+
+    const backupCodes = generateBackupCodes(8);
+    const hashedBackupCodes = backupCodes.map(hashBackupCode);
+
+    await prisma.staff.update({
+      where: { id: session.realUser.id },
+      data: {
+        twoFactorEnabled: true,
+        twoFactorSecret: secret,
+        twoFactorBackupCodes: JSON.stringify(hashedBackupCodes),
+      },
+    });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'ENABLE_2FA',
+      entity: 'Staff',
+      entityId: session.realUser.id,
+      details: `${session.realUser.name} enabled Two-Step Verification`,
+    });
+
+    return { success: true as const, backupCodes };
+  } catch (err) {
+    return handleAuthError(err, 'Failed to enable two-step verification');
+  }
+}
+
+export async function disableTwoFactor(password: string, code?: string) {
+  try {
+    const session = await requireUser();
+    if (!password) {
+      return { success: false as const, error: 'Password is required' };
+    }
+
+    const staff = await prisma.staff.findUnique({
+      where: { id: session.realUser.id },
+      select: {
+        id: true,
+        passwordHash: true,
+        twoFactorEnabled: true,
+        twoFactorSecret: true,
+        twoFactorBackupCodes: true,
+      },
+    });
+
+    if (!staff?.passwordHash || !(await verifyPassword(password, staff.passwordHash))) {
+      return { success: false as const, error: 'Password is incorrect' };
+    }
+
+    if (staff.twoFactorEnabled && staff.twoFactorSecret) {
+      const cleaned = (code || '').trim();
+      let codeValid = verifyTotpToken(staff.twoFactorSecret, cleaned);
+      if (!codeValid && staff.twoFactorBackupCodes && cleaned) {
+        try {
+          const hashes: string[] = JSON.parse(staff.twoFactorBackupCodes);
+          codeValid = hashes.includes(hashBackupCode(cleaned));
+        } catch {
+          codeValid = false;
+        }
+      }
+      if (!codeValid) {
+        return { success: false as const, error: 'Enter a valid 6-digit authenticator or backup code' };
+      }
+    }
+
+    await prisma.staff.update({
+      where: { id: session.realUser.id },
+      data: {
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+        twoFactorBackupCodes: null,
+      },
+    });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DISABLE_2FA',
+      entity: 'Staff',
+      entityId: session.realUser.id,
+      details: `${session.realUser.name} disabled Two-Step Verification`,
+    });
+
+    return { success: true as const };
+  } catch (err) {
+    return handleAuthError(err, 'Failed to disable two-step verification');
+  }
+}
+
+export async function regenerateBackupCodes(password: string) {
+  try {
+    const session = await requireUser();
+    const staff = await prisma.staff.findUnique({
+      where: { id: session.realUser.id },
+      select: { id: true, passwordHash: true, twoFactorEnabled: true },
+    });
+
+    if (!staff?.twoFactorEnabled) {
+      return { success: false as const, error: 'Two-Step Verification is not enabled' };
+    }
+    if (!staff.passwordHash || !(await verifyPassword(password, staff.passwordHash))) {
+      return { success: false as const, error: 'Password is incorrect' };
+    }
+
+    const backupCodes = generateBackupCodes(8);
+    await prisma.staff.update({
+      where: { id: session.realUser.id },
+      data: { twoFactorBackupCodes: JSON.stringify(backupCodes.map(hashBackupCode)) },
+    });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'REGENERATE_2FA_BACKUP',
+      entity: 'Staff',
+      entityId: session.realUser.id,
+      details: `${session.realUser.name} regenerated 2FA backup codes`,
+    });
+
+    return { success: true as const, backupCodes };
+  } catch (err) {
+    return handleAuthError(err, 'Failed to regenerate backup codes');
+  }
+}
+
 export async function adminCreateStaff(input: {
   name: string;
   email: string;
@@ -251,13 +670,15 @@ export async function adminCreateStaff(input: {
       };
     }
 
-    const normalizedEmail = parsed.data.email.toLowerCase();
-    const existing = await prisma.staff.findUnique({
-      where: { email: normalizedEmail },
-      select: { id: true },
-    });
-    if (existing) {
-      return { success: false as const, error: 'A staff member with this email already exists' };
+    const normalizedEmail = parsed.data.email ?? null;
+    if (normalizedEmail) {
+      const existing = await prisma.staff.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      });
+      if (existing) {
+        return { success: false as const, error: 'A staff member with this email already exists' };
+      }
     }
 
     const count = await prisma.staff.count();
@@ -297,6 +718,12 @@ export async function adminUpdateStaff(
     email?: string;
     role?: Role;
     status?: 'Active' | 'Inactive';
+    phone?: string | null;
+    jobTitle?: string | null;
+    bio?: string | null;
+    avatarUrl?: string | null;
+    avatarBg?: string;
+    resetTwoFactor?: boolean;
   }
 ) {
   try {
@@ -342,9 +769,17 @@ export async function adminUpdateStaff(
     const updateData: {
       name?: string;
       initials?: string;
-      email?: string;
+      email?: string | null;
       role?: string;
       status?: string;
+      phone?: string | null;
+      jobTitle?: string | null;
+      bio?: string | null;
+      avatarUrl?: string | null;
+      avatarBg?: string;
+      twoFactorEnabled?: boolean;
+      twoFactorSecret?: string | null;
+      twoFactorBackupCodes?: string | null;
     } = {};
 
     if (parsed.data.name !== undefined) {
@@ -352,13 +787,15 @@ export async function adminUpdateStaff(
       updateData.initials = computeInitials(parsed.data.name);
     }
     if (parsed.data.email !== undefined) {
-      const normalizedEmail = parsed.data.email.toLowerCase();
-      const conflict = await prisma.staff.findFirst({
-        where: { email: normalizedEmail, id: { not: id } },
-        select: { id: true },
-      });
-      if (conflict) {
-        return { success: false as const, error: 'Email is already in use by another staff member' };
+      const normalizedEmail = parsed.data.email ?? null;
+      if (normalizedEmail) {
+        const conflict = await prisma.staff.findFirst({
+          where: { email: normalizedEmail, id: { not: id } },
+          select: { id: true },
+        });
+        if (conflict) {
+          return { success: false as const, error: 'Email is already in use by another staff member' };
+        }
       }
       updateData.email = normalizedEmail;
     }
@@ -367,6 +804,26 @@ export async function adminUpdateStaff(
     }
     if (parsed.data.status !== undefined) {
       updateData.status = parsed.data.status;
+    }
+    if (parsed.data.phone !== undefined) {
+      updateData.phone = parsed.data.phone || null;
+    }
+    if (parsed.data.jobTitle !== undefined) {
+      updateData.jobTitle = parsed.data.jobTitle || null;
+    }
+    if (parsed.data.bio !== undefined) {
+      updateData.bio = parsed.data.bio || null;
+    }
+    if (parsed.data.avatarUrl !== undefined) {
+      updateData.avatarUrl = parsed.data.avatarUrl;
+    }
+    if (parsed.data.avatarBg !== undefined) {
+      updateData.avatarBg = parsed.data.avatarBg;
+    }
+    if (parsed.data.resetTwoFactor) {
+      updateData.twoFactorEnabled = false;
+      updateData.twoFactorSecret = null;
+      updateData.twoFactorBackupCodes = null;
     }
 
     const updated = await prisma.staff.update({

@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { Staff, Role } from '@/types/crm';
 import { useCrm } from '@/context/CrmContext';
 import { useRouter } from 'next/navigation';
+import { resizeImageToDataUrl } from '@/lib/image';
 import {
   Building2,
   Mail,
@@ -25,6 +28,13 @@ import {
   Check,
   Eye,
   EyeOff,
+  Trash2,
+  ShieldAlert,
+  ShieldCheck,
+  Camera,
+  Database,
+  Lock,
+  UserCog,
 } from 'lucide-react';
 import {
   adminCreateStaff,
@@ -33,7 +43,12 @@ import {
   adminSetStaffStatus,
   switchToStaff,
 } from '@/app/actions/auth';
-import { getActivityLogsAction } from '@/app/actions/crm';
+import {
+  getActivityLogsAction,
+  getDataCountsAction,
+  adminClearDataAction,
+  type ClearDataScope,
+} from '@/app/actions/crm';
 import { clsx } from 'clsx';
 
 interface ActivityLogItem {
@@ -92,12 +107,51 @@ export default function SettingsPage() {
   const [staffSaving, setStaffSaving] = useState(false);
 
   // Edit Staff Form state
+  const editAvatarInputRef = useRef<HTMLInputElement | null>(null);
   const [editStaffForm, setEditStaffForm] = useState<{
     name: string;
     email: string;
     role: Role;
     status: 'Active' | 'Inactive';
-  }>({ name: '', email: '', role: 'Staff', status: 'Active' });
+    phone: string;
+    jobTitle: string;
+    bio: string;
+    avatarUrl: string | null;
+    avatarBg: string;
+    resetTwoFactor: boolean;
+  }>({
+    name: '',
+    email: '',
+    role: 'Staff',
+    status: 'Active',
+    phone: '',
+    jobTitle: '',
+    bio: '',
+    avatarUrl: null,
+    avatarBg: 'bg-blue-100 text-blue-700',
+    resetTwoFactor: false,
+  });
+
+  // Admin Data Clear state
+  const [dataCounts, setDataCounts] = useState<{
+    leads: number;
+    clients: number;
+    payments: number;
+    tasks: number;
+    meetings: number;
+    projects: number;
+    notifications: number;
+    activityLogs: number;
+  } | null>(null);
+  const [clearModalScope, setClearModalScope] = useState<{
+    scope: ClearDataScope;
+    label: string;
+    description: string;
+  } | null>(null);
+  const [clearPassword, setClearPassword] = useState('');
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearError, setClearError] = useState<string | null>(null);
+  const [clearingData, setClearingData] = useState(false);
 
   // Reset Password Form state
   const [resetPwForm, setResetPwForm] = useState({ password: '', confirm: '' });
@@ -149,6 +203,17 @@ export default function SettingsPage() {
 
   // Activity Log state
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
+  const [activeLoggedInUsers, setActiveLoggedInUsers] = useState<
+    Array<{
+      id: string;
+      name: string;
+      initials: string;
+      role: string;
+      avatarBg: string;
+      avatarUrl: string | null;
+      sessionCreatedAt: Date | string;
+    }>
+  >([]);
   const [activityStaffFilter, setActivityStaffFilter] = useState<string>('ALL');
   const [loadingLogs, setLoadingLogs] = useState<boolean>(false);
 
@@ -159,6 +224,7 @@ export default function SettingsPage() {
       const res = await getActivityLogsAction(activityStaffFilter);
       if (active && res.success && res.data) {
         setActivityLogs(res.data);
+        setActiveLoggedInUsers(res.activeUsers || []);
       }
       if (active) setLoadingLogs(false);
     }
@@ -209,11 +275,83 @@ export default function SettingsPage() {
     showToast('Staff Created', `${res.data?.name} has been added.`, 'success');
   };
 
+  const openEditStaffModal = (staff: Staff) => {
+    setEditingStaff(staff);
+    setEditStaffForm({
+      name: staff.name,
+      email: staff.email,
+      role: staff.role,
+      status: staff.status,
+      phone: staff.phone || '',
+      jobTitle: staff.jobTitle || '',
+      bio: staff.bio || '',
+      avatarUrl: staff.avatarUrl ?? null,
+      avatarBg: staff.avatarBg || 'bg-blue-100 text-blue-700',
+      resetTwoFactor: false,
+    });
+  };
+
+  const loadDataCounts = async () => {
+    const res = await getDataCountsAction();
+    if (res.success && res.data) {
+      setDataCounts(res.data);
+    }
+  };
+
+  useEffect(() => {
+    loadDataCounts();
+  }, []);
+
+  const handleClearDataSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clearModalScope) return;
+    setClearError(null);
+    if (clearModalScope.scope === 'all' && clearConfirmText.trim().toUpperCase() !== 'CLEAR ALL') {
+      setClearError('Type CLEAR ALL to confirm wiping all CRM data');
+      return;
+    }
+    if (!clearPassword) {
+      setClearError('Admin password is required');
+      return;
+    }
+    setClearingData(true);
+    const res = await adminClearDataAction({
+      scope: clearModalScope.scope,
+      password: clearPassword,
+    });
+    setClearingData(false);
+
+    if (!res.success) {
+      setClearError(res.error || 'Failed to clear data');
+      return;
+    }
+
+    const clearedLabel = clearModalScope.label;
+    setClearModalScope(null);
+    setClearPassword('');
+    setClearConfirmText('');
+    await Promise.all([refreshData(), loadDataCounts()]);
+    const logsRes = await getActivityLogsAction(activityStaffFilter);
+    if (logsRes.success && logsRes.data) setActivityLogs(logsRes.data);
+    showToast('Data Cleared', `${clearedLabel} has been permanently removed.`, 'success');
+  };
+
   const handleEditStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
     setStaffSaving(true);
-    const res = await adminUpdateStaff(editingStaff.id, editStaffForm);
+    const res = await adminUpdateStaff(editingStaff.id, {
+      name: editStaffForm.name,
+      email: editStaffForm.email,
+      role: editStaffForm.role,
+      status: editStaffForm.status,
+      phone: editStaffForm.phone.trim() || null,
+      jobTitle: editStaffForm.jobTitle.trim() || null,
+      bio: editStaffForm.bio.trim() || null,
+      avatarUrl: editStaffForm.avatarUrl,
+      avatarBg: editStaffForm.avatarBg,
+      resetTwoFactor: editStaffForm.resetTwoFactor,
+    });
     setStaffSaving(false);
     if (!res.success) {
       showToast('Error', res.error || 'Failed to update staff', 'warning');
@@ -221,7 +359,8 @@ export default function SettingsPage() {
     }
     setEditingStaff(null);
     await refreshData();
-    showToast('Staff Updated', 'Staff details have been updated.', 'success');
+    router.refresh();
+    showToast('Staff Updated', 'User profile and permissions have been updated.', 'success');
   };
 
   const handleToggleStatus = async (staff: Staff) => {
@@ -429,16 +568,22 @@ export default function SettingsPage() {
                 <div key={staff.id} className="py-3.5 space-y-2.5 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={clsx(
-                          'w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs',
-                          staff.avatarBg
-                        )}
-                      >
-                        {staff.initials}
-                      </div>
+                      <UserAvatar
+                        name={staff.name}
+                        initials={staff.initials}
+                        avatarBg={staff.avatarBg}
+                        avatarUrl={staff.avatarUrl}
+                        size="sm"
+                      />
                       <div className="min-w-0">
-                        <div className="font-semibold text-xs text-crm-navy dark:text-[#F3F4F8] truncate">{staff.name}</div>
+                        <div className="font-semibold text-xs text-crm-navy dark:text-[#F3F4F8] truncate flex items-center gap-1.5">
+                          <span>{staff.name}</span>
+                          {staff.twoFactorEnabled && (
+                            <span title="2FA Enabled" className="text-emerald-600 inline-flex">
+                              <ShieldCheck className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-[#73788D] dark:text-[#9DA3BF] truncate">{staff.email}</div>
                       </div>
                     </div>
@@ -453,15 +598,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-[#23284B]">
                     <button
-                      onClick={() => {
-                        setEditingStaff(staff);
-                        setEditStaffForm({
-                          name: staff.name,
-                          email: staff.email,
-                          role: staff.role,
-                          status: staff.status,
-                        });
-                      }}
+                      onClick={() => openEditStaffModal(staff)}
                       className="text-xs text-crm-primary font-semibold hover:underline"
                     >
                       Edit
@@ -517,15 +654,28 @@ export default function SettingsPage() {
                     <tr key={staff.id} className="hover:bg-slate-50/80 dark:hover:bg-[#1C2142]/40 transition-colors">
                       <td className="px-4 py-3.5 font-semibold text-crm-navy dark:text-[#F3F4F8]">
                         <div className="flex items-center gap-2.5">
-                          <div
-                            className={clsx(
-                              'w-7 h-7 rounded-full flex items-center justify-center font-bold text-[11px] shadow-xs',
-                              staff.avatarBg
+                          <UserAvatar
+                            name={staff.name}
+                            initials={staff.initials}
+                            avatarBg={staff.avatarBg}
+                            avatarUrl={staff.avatarUrl}
+                            size="sm"
+                          />
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span>{staff.name}</span>
+                              {staff.twoFactorEnabled && (
+                                <span title="2FA Enabled" className="text-emerald-600 inline-flex">
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+                            </div>
+                            {staff.jobTitle && (
+                              <div className="text-[10px] font-normal text-crm-slate dark:text-[#9DA3BF]">
+                                {staff.jobTitle}
+                              </div>
                             )}
-                          >
-                            {staff.initials}
                           </div>
-                          <span>{staff.name}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-crm-slate dark:text-[#9DA3BF]">{staff.email}</td>
@@ -544,15 +694,7 @@ export default function SettingsPage() {
                       <td className="px-4 py-3.5 text-right">
                         <div className="inline-flex items-center gap-2">
                           <button
-                            onClick={() => {
-                              setEditingStaff(staff);
-                              setEditStaffForm({
-                                name: staff.name,
-                                email: staff.email,
-                                role: staff.role,
-                                status: staff.status,
-                              });
-                            }}
+                            onClick={() => openEditStaffModal(staff)}
                             title="Edit staff"
                             className="p-1.5 rounded-lg border border-crm-border dark:border-[#23284B] text-crm-navy dark:text-[#F3F4F8] hover:text-crm-primary"
                           >
@@ -628,6 +770,36 @@ export default function SettingsPage() {
             </select>
           </div>
 
+          {/* Currently Logged In Users (No IP shown) */}
+          {activeLoggedInUsers.length > 0 && (
+            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 mb-2 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Currently Logged In ({activeLoggedInUsers.length})</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {activeLoggedInUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#171B36] border border-emerald-200/80 dark:border-emerald-800/40 text-xs"
+                  >
+                    <UserAvatar
+                      name={u.name}
+                      initials={u.initials}
+                      avatarBg={u.avatarBg}
+                      avatarUrl={u.avatarUrl}
+                      size="xs"
+                    />
+                    <span className="font-semibold text-crm-navy dark:text-[#F3F4F8]">{u.name}</span>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#12152B] text-crm-slate dark:text-[#9DA3BF]">
+                      {u.role}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {loadingLogs ? (
             <p className="text-xs text-crm-slate dark:text-[#9DA3BF] py-4">Loading audit log...</p>
           ) : activityLogs.length === 0 ? (
@@ -638,32 +810,183 @@ export default function SettingsPage() {
                 <thead className="sticky top-0 bg-slate-50 dark:bg-[#171B36] text-crm-slate dark:text-[#9DA3BF]">
                   <tr className="border-b border-crm-border dark:border-[#23284B]">
                     <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Time</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">User</th>
                     <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Action</th>
                     <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Entity</th>
                     <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-crm-border/60 dark:divide-[#23284B]">
-                  {activityLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1C2142]/40">
-                      <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
-                        {new Date(log.createdAt).toLocaleString()}
-                      </td>
-                      <td className="px-3 py-2.5 font-semibold text-crm-navy dark:text-[#F3F4F8] whitespace-nowrap">
-                        {log.action}
-                      </td>
-                      <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
-                        {log.entity}
-                      </td>
-                      <td className="px-3 py-2.5 text-crm-navy dark:text-[#D7DAE7]">
-                        {log.details || log.entityId}
-                      </td>
-                    </tr>
-                  ))}
+                  {activityLogs.map((log) => {
+                    const actor = staffList.find((s) => s.id === log.realUserId);
+                    const cleanDetails = (log.details || log.entityId).replace(/\s+from IP\s+\S+/gi, '');
+                    return (
+                      <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1C2142]/40">
+                        <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
+                          {new Date(log.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-crm-navy dark:text-[#F3F4F8] whitespace-nowrap">
+                          {actor ? `${actor.name} (${actor.role})` : log.realUserId === 'anonymous' ? 'Guest' : 'System'}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-crm-navy dark:text-[#F3F4F8] whitespace-nowrap">
+                          {log.action}
+                        </td>
+                        <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
+                          {log.entity}
+                        </td>
+                        <td className="px-3 py-2.5 text-crm-navy dark:text-[#D7DAE7]">
+                          {cleanDetails}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
+        </div>
+
+        {/* Profile & Two-Step Verification Quick Access */}
+        <div className="bg-white dark:bg-[#12152B] rounded-xl border border-crm-border dark:border-[#23284B] p-5 sm:p-6 shadow-crm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-base font-bold text-crm-navy dark:text-[#F3F4F8] flex items-center gap-2">
+              <UserCog className="w-4 h-4 text-crm-primary dark:text-[#B47EFF]" />
+              <span>My Profile, Photo &amp; Two-Step Verification (2FA)</span>
+            </h3>
+            <p className="text-xs text-crm-slate dark:text-[#9DA3BF] mt-0.5">
+              Edit your profile picture, bio, contact details, password, or configure 2-Step Verification for your Admin account.
+            </p>
+          </div>
+          <Link
+            href="/profile"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5F0FF] dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B47EFF] border border-[#E9DDFF] dark:border-[#743CF5]/30 text-xs font-semibold hover:bg-[#EDE5FF] transition-colors shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Manage Profile &amp; 2FA</span>
+          </Link>
+        </div>
+
+        {/* Admin Data Management & Clear All Data (Admin Only) */}
+        <div className="bg-white dark:bg-[#12152B] rounded-xl border border-rose-200 dark:border-rose-900/50 p-5 sm:p-6 shadow-crm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-rose-100 dark:border-rose-900/40">
+            <div>
+              <h3 className="text-base font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
+                <Database className="w-4 h-4" />
+                <span>Admin Data Management &amp; Reset</span>
+              </h3>
+              <p className="text-xs text-crm-slate dark:text-[#9DA3BF] mt-0.5">
+                Permanently remove specific modules or clear all CRM data. Admin password verification is required for every action.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50 text-[11px] font-bold self-start sm:self-auto">
+              <Lock className="w-3 h-3" />
+              <span>Admin Password Required</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">
+            {[
+              {
+                scope: 'leads' as ClearDataScope,
+                label: 'Clear Leads',
+                description: 'Deletes all leads, lead notes, and follow-ups.',
+                count: dataCounts ? `${dataCounts.leads} leads` : '...',
+              },
+              {
+                scope: 'clients' as ClearDataScope,
+                label: 'Clear Clients',
+                description: 'Deletes all client records and client activities.',
+                count: dataCounts ? `${dataCounts.clients} clients` : '...',
+              },
+              {
+                scope: 'payments' as ClearDataScope,
+                label: 'Clear Payments',
+                description: 'Deletes all invoices and payment records.',
+                count: dataCounts ? `${dataCounts.payments} invoices` : '...',
+              },
+              {
+                scope: 'tasks_meetings' as ClearDataScope,
+                label: 'Clear Tasks & Meetings',
+                description: 'Deletes all tasks and scheduled meetings.',
+                count: dataCounts ? `${dataCounts.tasks} tasks · ${dataCounts.meetings} meetings` : '...',
+              },
+              {
+                scope: 'projects' as ClearDataScope,
+                label: 'Clear Projects',
+                description: 'Deletes all project records.',
+                count: dataCounts ? `${dataCounts.projects} projects` : '...',
+              },
+              {
+                scope: 'notifications_logs' as ClearDataScope,
+                label: 'Clear Notifications & Logs',
+                description: 'Deletes all notifications and audit log entries.',
+                count: dataCounts ? `${dataCounts.notifications} alerts · ${dataCounts.activityLogs} logs` : '...',
+              },
+            ].map((item) => (
+              <div
+                key={item.scope}
+                className="p-4 rounded-xl border border-[#EBEDF5] dark:border-[#23284B] bg-slate-50/60 dark:bg-[#171B36] flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-crm-navy dark:text-[#F3F4F8]">{item.label}</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-[#12152B] border border-[#EBEDF5] dark:border-[#23284B] text-crm-slate dark:text-[#9DA3BF]">
+                      {item.count}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-crm-slate dark:text-[#9DA3BF] mt-1">{item.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearError(null);
+                    setClearPassword('');
+                    setClearConfirmText('');
+                    setClearModalScope(item);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-white dark:bg-[#12152B] hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-xs font-semibold transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Full Clear All Data Banner */}
+          <div className="p-4 rounded-xl bg-rose-50/80 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-300">
+                  Full Clear All CRM Data
+                </h4>
+                <p className="text-[11px] text-rose-700 dark:text-rose-300/80 mt-0.5">
+                  Wipes all Leads, Clients, Payments, Tasks, Meetings, Projects, Notifications, and Activity Logs. Admin &amp; Staff login accounts and Company Settings are preserved.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setClearError(null);
+                setClearPassword('');
+                setClearConfirmText('');
+                setClearModalScope({
+                  scope: 'all',
+                  label: 'All CRM Data',
+                  description:
+                    'This will permanently delete ALL Leads, Clients, Payments, Tasks, Meetings, Projects, Notifications, and Activity Logs.',
+                });
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors shrink-0"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Clear All Data</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -689,7 +1012,6 @@ export default function SettingsPage() {
             <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Company Email</label>
             <input
               type="email"
-              required
               value={companyForm.email}
               onChange={(e) => setCompanyForm({ ...companyForm, email: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
@@ -755,10 +1077,9 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Email Address *</label>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Email Address (Optional)</label>
             <input
               type="email"
-              required
               value={staffForm.email}
               onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
               placeholder="ramesh@company.com"
@@ -870,34 +1191,122 @@ export default function SettingsPage() {
         </form>
       </FormDialog>
 
-      {/* Edit Staff Modal */}
+      {/* Edit Staff Modal (Full Edit: Photo, Details, Role, Status, 2FA Reset) */}
       <FormDialog
         isOpen={Boolean(editingStaff)}
         onClose={() => setEditingStaff(null)}
         title="Edit Team Member"
-        subtitle="Update name, email, role, or account status"
+        subtitle="Update profile picture, personal details, role, status, or security"
       >
         <form onSubmit={handleEditStaff} className="space-y-4">
+          {/* Avatar upload row */}
+          <div className="flex items-center gap-4 pb-3 border-b border-crm-border dark:border-[#23284B]">
+            <div className="relative">
+              <UserAvatar
+                name={editStaffForm.name || 'User'}
+                initials={editingStaff?.initials || 'U'}
+                avatarBg={editStaffForm.avatarBg}
+                avatarUrl={editStaffForm.avatarUrl}
+                size="lg"
+              />
+              <button
+                type="button"
+                onClick={() => editAvatarInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-crm-primary text-white flex items-center justify-center shadow"
+                title="Change photo"
+              >
+                <Camera className="w-3 h-3" />
+              </button>
+              <input
+                ref={editAvatarInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const dataUrl = await resizeImageToDataUrl(file, 256);
+                    setEditStaffForm((prev) => ({ ...prev, avatarUrl: dataUrl }));
+                  } catch (err) {
+                    showToast('Upload Error', err instanceof Error ? err.message : 'Invalid image', 'warning');
+                  } finally {
+                    if (editAvatarInputRef.current) editAvatarInputRef.current.value = '';
+                  }
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => editAvatarInputRef.current?.click()}
+                className="px-2.5 py-1.5 rounded-lg bg-[#F5F0FF] dark:bg-[#743CF5]/20 text-[#743CF5] dark:text-[#B47EFF] text-[11px] font-semibold"
+              >
+                {editStaffForm.avatarUrl ? 'Change Photo' : 'Add Photo'}
+              </button>
+              {editStaffForm.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => setEditStaffForm((prev) => ({ ...prev, avatarUrl: null }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-semibold"
+                >
+                  Remove Photo
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                value={editStaffForm.name}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, name: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Email Address (Optional)</label>
+              <input
+                type="email"
+                value={editStaffForm.email}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, email: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Phone</label>
+              <input
+                type="tel"
+                value={editStaffForm.phone}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, phone: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Job Title</label>
+              <input
+                type="text"
+                value={editStaffForm.jobTitle}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, jobTitle: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Full Name *</label>
-            <input
-              type="text"
-              required
-              value={editStaffForm.name}
-              onChange={(e) => setEditStaffForm({ ...editStaffForm, name: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Bio</label>
+            <textarea
+              rows={2}
+              maxLength={400}
+              value={editStaffForm.bio}
+              onChange={(e) => setEditStaffForm({ ...editStaffForm, bio: e.target.value })}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] resize-none"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Email Address *</label>
-            <input
-              type="email"
-              required
-              value={editStaffForm.email}
-              onChange={(e) => setEditStaffForm({ ...editStaffForm, email: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
-            />
-          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Role</label>
@@ -922,6 +1331,19 @@ export default function SettingsPage() {
               </select>
             </div>
           </div>
+
+          {editingStaff?.twoFactorEnabled && (
+            <label className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editStaffForm.resetTwoFactor}
+                onChange={(e) => setEditStaffForm({ ...editStaffForm, resetTwoFactor: e.target.checked })}
+                className="rounded accent-amber-600"
+              />
+              <span>Disable / Reset Two-Step Verification (2FA) for this user</span>
+            </label>
+          )}
+
           <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
             <button
               type="button"
@@ -936,6 +1358,70 @@ export default function SettingsPage() {
               className="px-4 py-2 bg-crm-primary hover:bg-crm-primaryHover text-white text-xs font-semibold rounded-lg disabled:opacity-60"
             >
               {staffSaving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* Admin Clear Data Password Confirmation Modal */}
+      <FormDialog
+        isOpen={Boolean(clearModalScope)}
+        onClose={() => setClearModalScope(null)}
+        title={clearModalScope ? `Confirm: ${clearModalScope.label}` : 'Clear Data'}
+        subtitle="This action is permanent and cannot be undone"
+      >
+        <form onSubmit={handleClearDataSubmit} className="space-y-4">
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
+            {clearModalScope?.description}
+          </div>
+
+          {clearModalScope?.scope === 'all' && (
+            <div>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">
+                Type <span className="font-mono font-bold text-rose-600">CLEAR ALL</span> to confirm *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="CLEAR ALL"
+                value={clearConfirmText}
+                onChange={(e) => setClearConfirmText(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">
+              Enter Admin Password *
+            </label>
+            <input
+              type="password"
+              required
+              autoFocus={clearModalScope?.scope !== 'all'}
+              placeholder="Your admin password"
+              value={clearPassword}
+              onChange={(e) => setClearPassword(e.target.value)}
+              className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            />
+          </div>
+
+          {clearError && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{clearError}</p>}
+
+          <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setClearModalScope(null)}
+              className="px-4 py-2 border border-crm-border dark:border-[#23284B] text-xs font-semibold rounded-lg text-crm-slate dark:text-[#9DA3BF]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={clearingData}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg disabled:opacity-60"
+            >
+              {clearingData ? 'Clearing...' : `Permanently ${clearModalScope?.label || 'Clear'}`}
             </button>
           </div>
         </form>

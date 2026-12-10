@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatCard } from '@/components/ui/StatCard';
@@ -23,15 +23,120 @@ import {
   FileText,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
+import { clsx } from 'clsx';
+
+type DatePreset = 'all' | 'today' | '7days' | 'custom';
+
+function getLocalIsoDate(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function DashboardPage() {
-  const { leads, clients } = useCrm();
+  const { leads, clients, payments } = useCrm();
 
-  const totalLeads = leads.length >= 10 ? 248 : leads.length;
-  const activeClients = clients.filter((c) => c.status === 'Active').length >= 8 ? 120 : clients.length;
-  const totalReceived = 125000;
-  const totalRevenue = 350000;
-  const pendingPayment = 175000;
+  const todayIso = useMemo(() => getLocalIsoDate(), []);
+  const sevenDaysAgoIso = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return getLocalIsoDate(d);
+  }, []);
+
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customDate, setCustomDate] = useState<string>(todayIso);
+
+  const matchesDate = (isoDate?: string) => {
+    if (datePreset === 'all') return true;
+    if (!isoDate) return false;
+    const normalized = isoDate.slice(0, 10);
+    if (datePreset === 'today') return normalized === todayIso;
+    if (datePreset === '7days') return normalized >= sevenDaysAgoIso && normalized <= todayIso;
+    if (datePreset === 'custom') return normalized === customDate;
+    return true;
+  };
+
+  const filteredLeads = useMemo(
+    () => leads.filter((l) => matchesDate(l.date)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [leads, datePreset, customDate, todayIso, sevenDaysAgoIso]
+  );
+
+  const filteredClients = useMemo(
+    () => clients.filter((c) => matchesDate(c.joinedDate)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clients, datePreset, customDate, todayIso, sevenDaysAgoIso]
+  );
+
+  const filteredPayments = useMemo(
+    () => payments.filter((p) => matchesDate(p.date)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [payments, datePreset, customDate, todayIso, sevenDaysAgoIso]
+  );
+
+  const totalLeads = filteredLeads.length;
+  const activeClients = filteredClients.filter((c) => c.status === 'Active').length;
+  const totalRevenue = filteredPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalReceived = filteredPayments
+    .filter((p) => p.status === 'Paid')
+    .reduce((sum, p) => sum + (p.amount || 0), 0);
+  const pendingPayment = filteredPayments
+    .filter((p) => p.status !== 'Paid')
+    .reduce((sum, p) => sum + (p.amount || 0), 0);
+
+  const periodLabel =
+    datePreset === 'all'
+      ? 'All Time'
+      : datePreset === 'today'
+      ? `Today (${todayIso})`
+      : datePreset === '7days'
+      ? 'Last 7 Days'
+      : `Date: ${customDate}`;
+
+  const renderDateFilterBar = (compact = false) => (
+    <div className={clsx('flex flex-wrap items-center gap-2', compact ? 'mb-5' : '')}>
+      <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#12151C] lg:dark:bg-[#12152B] border border-[#EBEDF5] dark:border-white/[0.08] lg:dark:border-[#23284B] shadow-2xs">
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'today', label: 'Today' },
+            { id: '7days', label: '7 Days' },
+            { id: 'custom', label: 'Custom' },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setDatePreset(opt.id)}
+            className={clsx(
+              'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+              datePreset === opt.id
+                ? 'bg-[#743CF5] text-white shadow-xs dark:bg-[#B8F527] dark:text-[#080A0F] lg:dark:bg-[#743CF5] lg:dark:text-white'
+                : 'text-[#73788D] dark:text-[#9DA3BF] hover:text-[#17182D] dark:hover:text-white'
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {datePreset === 'custom' && (
+        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#743CF5]/40 dark:border-[#B8F527]/40 lg:dark:border-[#743CF5]/40 bg-white dark:bg-[#12151C] lg:dark:bg-[#12152B] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] shadow-2xs">
+          <Calendar className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B8F527] lg:dark:text-[#B47EFF] shrink-0" />
+          <input
+            type="date"
+            aria-label="Select custom date"
+            value={customDate}
+            onChange={(e) => {
+              if (e.target.value) setCustomDate(e.target.value);
+            }}
+            className="bg-transparent text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] focus:outline-none cursor-pointer"
+          />
+        </label>
+      )}
+    </div>
+  );
 
   return (
     <AppShell title="Dashboard">
@@ -40,14 +145,17 @@ export default function DashboardPage() {
       {/* ========================================================= */}
       <div className="lg:hidden -m-3.5 sm:-m-6 -mb-24 sm:-mb-20 p-4 sm:p-6 pb-28 sm:pb-24 min-h-[calc(100dvh-4rem)] bg-[#F8F9FD] dark:bg-[#080A0F] text-[#17182D] dark:text-white transition-colors duration-200">
         {/* Mobile Header */}
-        <div className="mb-5">
+        <div className="mb-4">
           <h1 className="text-[26px] font-bold text-[#17182D] dark:text-white tracking-tight leading-tight">
             CRM Dashboard
           </h1>
           <p className="text-[13px] text-[#73788D] dark:text-[#8E95A5] mt-0.5">
-            Track your business performance.
+            {periodLabel}
           </p>
         </div>
+
+        {/* Mobile Date Filter Bar */}
+        {renderDateFilterBar(true)}
 
         {/* Mobile KPI Cards Grid: 2x2 + 1 Full-Width */}
         <div className="grid grid-cols-2 gap-3.5 mb-6">
@@ -349,8 +457,8 @@ export default function DashboardPage() {
 
         {/* Analytics Visuals below the fold on mobile */}
         <div className="space-y-5">
-          <LeadStatusOverview />
-          <SourceAnalysisDonut />
+          <LeadStatusOverview leadsList={filteredLeads} />
+          <SourceAnalysisDonut leadsList={filteredLeads} />
           <LeadGrowthChart />
           <GrowthOverviewBarChart />
         </div>
@@ -367,15 +475,12 @@ export default function DashboardPage() {
               Dashboard
             </h1>
             <p className="text-xs sm:text-sm text-[#73788D] dark:text-[#9DA3BF] mt-0.5">
-              Overview - This Month
+              Overview - {periodLabel}
             </p>
           </div>
 
-          {/* Date Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#EBEDF5] dark:border-[#23284B] bg-white dark:bg-[#12152B] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] shadow-2xs self-start sm:self-auto">
-            <Calendar className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
-            <span>Mon, 20 Oct 2026</span>
-          </div>
+          {/* Date Filter Bar (Desktop) */}
+          {renderDateFilterBar(false)}
         </div>
 
         {/* Summary Stat Cards Grid: Total Counts */}
@@ -446,10 +551,10 @@ export default function DashboardPage() {
         {/* Analytics Visuals Grid: Lead Status Overview + Source Analysis */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 sm:mb-8">
           <div className="lg:col-span-7">
-            <LeadStatusOverview />
+            <LeadStatusOverview leadsList={filteredLeads} />
           </div>
           <div className="lg:col-span-5">
-            <SourceAnalysisDonut />
+            <SourceAnalysisDonut leadsList={filteredLeads} />
           </div>
         </div>
 

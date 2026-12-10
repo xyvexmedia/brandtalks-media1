@@ -76,6 +76,7 @@ interface CrmContextType {
   authLoaded: boolean;
   isLoadingData: boolean;
   refreshData: () => Promise<void>;
+  updateCurrentUserLocal: (user: Staff) => void;
   logout: () => Promise<void>;
   staffList: Staff[];
   leads: Lead[];
@@ -158,12 +159,28 @@ export const CrmProvider: React.FC<{
   children: React.ReactNode;
   initialSession: InitialSession | null;
 }> = ({ children, initialSession }) => {
-  const realUser = initialSession?.realUser ?? null;
-  const effectiveUser = initialSession?.effectiveUser ?? null;
-  const isSwitched = initialSession?.isSwitched ?? false;
+  const [sessionState, setSessionState] = useState<InitialSession | null>(initialSession);
+  useEffect(() => {
+    setSessionState(initialSession);
+  }, [initialSession]);
+
+  const realUser = sessionState?.realUser ?? null;
+  const effectiveUser = sessionState?.effectiveUser ?? null;
+  const isSwitched = sessionState?.isSwitched ?? false;
   const currentUser = effectiveUser ?? EMPTY_STAFF;
   const isAuthenticated = Boolean(effectiveUser);
   const authLoaded = true;
+
+  const updateCurrentUserLocal = (user: Staff) => {
+    setSessionState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        effectiveUser: user,
+        realUser: prev.isSwitched ? prev.realUser : user,
+      };
+    });
+  };
 
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -676,6 +693,7 @@ export const CrmProvider: React.FC<{
         authLoaded,
         isLoadingData,
         refreshData,
+        updateCurrentUserLocal,
         logout,
         staffList,
         leads,

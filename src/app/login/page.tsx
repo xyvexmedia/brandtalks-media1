@@ -9,8 +9,10 @@ import {
   EyeOff,
   ArrowRight,
   Loader2,
+  ShieldCheck,
+  ArrowLeft,
 } from 'lucide-react';
-import { login } from '@/app/actions/auth';
+import { login, verifyTwoFactorLogin, cancelTwoFactorLogin } from '@/app/actions/auth';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -21,7 +23,9 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<'signin' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'signin' | 'verify2fa' | null>(null);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +42,13 @@ export default function LoginPage() {
         return;
       }
 
+      if (result.requiresTwoFactor) {
+        setRequiresTwoFactor(true);
+        setTwoFactorCode('');
+        setPendingAction(null);
+        return;
+      }
+
       const target = result.role === 'Admin' ? '/dashboard' : '/staff/dashboard';
       router.push(target);
       router.refresh();
@@ -45,6 +56,36 @@ export default function LoginPage() {
       setAuthError('Something went wrong. Please try again.');
       setPendingAction(null);
     }
+  };
+
+  const handleVerifyTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pendingAction) return;
+    setAuthError(null);
+    setPendingAction('verify2fa');
+
+    try {
+      const result = await verifyTwoFactorLogin(twoFactorCode.trim());
+      if (!result.success) {
+        setAuthError(result.error || 'Invalid verification code');
+        setPendingAction(null);
+        return;
+      }
+
+      const target = result.role === 'Admin' ? '/dashboard' : '/staff/dashboard';
+      router.push(target);
+      router.refresh();
+    } catch {
+      setAuthError('Verification failed. Please try again.');
+      setPendingAction(null);
+    }
+  };
+
+  const handleBackToLogin = async () => {
+    await cancelTwoFactorLogin();
+    setRequiresTwoFactor(false);
+    setTwoFactorCode('');
+    setAuthError(null);
   };
 
   return (
@@ -292,6 +333,82 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
+          {requiresTwoFactor && (
+            <div className="fixed inset-0 z-50 bg-[#0D102B]/70 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#EBEDF5] p-6 sm:p-8 space-y-5 animate-in fade-in zoom-in-95">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-[#F5F0FF] text-[#743CF5] flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-[#17182D]">Two-Step Verification</h2>
+                    <p className="text-xs text-[#73788D]">
+                      Enter the 6-digit code from your authenticator app or a backup code for{' '}
+                      <span className="font-semibold text-[#17182D]">{email}</span>.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleVerifyTwoFactor} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="login-2fa-code"
+                      className="block text-xs font-semibold text-[#17182D] mb-1.5"
+                    >
+                      Verification Code
+                    </label>
+                    <input
+                      id="login-2fa-code"
+                      type="text"
+                      autoFocus
+                      autoComplete="one-time-code"
+                      required
+                      value={twoFactorCode}
+                      onChange={(e) => setTwoFactorCode(e.target.value)}
+                      placeholder="123456 or ABCD-1234"
+                      className="w-full h-[50px] px-4 bg-white text-center font-mono text-lg tracking-[0.25em] text-[#17182D] border border-[#EBEDF5] rounded-[10px] focus:outline-none focus:ring-4 focus:ring-[#743CF5]/15 focus:border-[#743CF5]"
+                    />
+                  </div>
+
+                  {authError && (
+                    <div
+                      role="alert"
+                      className="rounded-[10px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                    >
+                      {authError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={!!pendingAction || !twoFactorCode.trim()}
+                    className="w-full h-[48px] rounded-[10px] bg-gradient-to-r from-[#743CF5] to-[#9254F7] hover:from-[#6c34f0] hover:to-[#8b4bf5] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-all disabled:opacity-70"
+                  >
+                    {pendingAction === 'verify2fa' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verifying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Verify &amp; Sign In</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleBackToLogin}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-[#73788D] hover:text-[#17182D] transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Sign In</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </div>

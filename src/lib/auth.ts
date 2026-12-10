@@ -16,6 +16,11 @@ export interface SafeStaff {
   role: Role;
   status: 'Active' | 'Inactive';
   avatarBg: string;
+  avatarUrl: string | null;
+  phone: string | null;
+  jobTitle: string | null;
+  bio: string | null;
+  twoFactorEnabled: boolean;
   lastLoginAt: Date | null;
 }
 
@@ -39,20 +44,30 @@ export function toSafeStaff(staff: {
   id: string;
   name: string;
   initials: string;
-  email: string;
+  email: string | null;
   role: string;
   status: string;
   avatarBg: string;
+  avatarUrl?: string | null;
+  phone?: string | null;
+  jobTitle?: string | null;
+  bio?: string | null;
+  twoFactorEnabled?: boolean;
   lastLoginAt: Date | null;
 }): SafeStaff {
   return {
     id: staff.id,
     name: staff.name,
     initials: staff.initials,
-    email: staff.email,
+    email: staff.email ?? '',
     role: (staff.role === 'Admin' ? 'Admin' : 'Staff') as Role,
     status: (staff.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
     avatarBg: staff.avatarBg,
+    avatarUrl: staff.avatarUrl ?? null,
+    phone: staff.phone ?? null,
+    jobTitle: staff.jobTitle ?? null,
+    bio: staff.bio ?? null,
+    twoFactorEnabled: Boolean(staff.twoFactorEnabled),
     lastLoginAt: staff.lastLoginAt ?? null,
   };
 }
@@ -106,6 +121,11 @@ export async function getSession(): Promise<AuthSession | null> {
           role: true,
           status: true,
           avatarBg: true,
+          avatarUrl: true,
+          phone: true,
+          jobTitle: true,
+          bio: true,
+          twoFactorEnabled: true,
           lastLoginAt: true,
         },
       },
@@ -138,6 +158,11 @@ export async function getSession(): Promise<AuthSession | null> {
         role: true,
         status: true,
         avatarBg: true,
+        avatarUrl: true,
+        phone: true,
+        jobTitle: true,
+        bio: true,
+        twoFactorEnabled: true,
         lastLoginAt: true,
       },
     });

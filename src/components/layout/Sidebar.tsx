@@ -43,6 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, isStaffMode =
       badge: unreadCount > 0 ? unreadCount : undefined,
     },
     { label: 'Tasks', href: '/tasks', icon: CheckSquare },
+    { label: 'My Profile', href: '/profile', icon: User },
     { label: 'Settings', href: '/settings', icon: Settings },
   ];
 
