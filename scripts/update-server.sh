@@ -35,6 +35,12 @@ fi
 echo "==> 2/7 Unpack new code into $NEW_DIR"
 mkdir -p "$NEW_DIR"
 tar -xzf "$TARBALL" -C "$NEW_DIR"
+# GitHub archive downloads wrap everything in one top-level folder: unwrap it
+if [ ! -f "$NEW_DIR/package.json" ] && [ "$(ls -A "$NEW_DIR" | wc -l)" = 1 ]; then
+  INNER="$NEW_DIR/$(ls -A "$NEW_DIR")"
+  shopt -s dotglob; mv "$INNER"/* "$NEW_DIR"/; shopt -u dotglob; rmdir "$INNER"
+fi
+[ -f "$NEW_DIR/package.json" ] || { echo "package.json not found in tarball — stopping"; exit 1; }
 cp "$APP_DIR/.env" "$NEW_DIR/.env"
 [ -f "$APP_DIR/ecosystem.config.js" ] && [ ! -f "$NEW_DIR/ecosystem.config.js" ] && cp "$APP_DIR/ecosystem.config.js" "$NEW_DIR/"
 [ -d "$APP_DIR/public/uploads" ] && cp -a "$APP_DIR/public/uploads" "$NEW_DIR/public/" || true
