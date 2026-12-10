@@ -56,6 +56,19 @@ const amountNumber = z
   .min(0, 'Amount must be at least 0')
   .max(100_000_000, 'Amount cannot exceed 100,000,000');
 
+const positiveAmount = amountNumber.refine((n) => n > 0, { message: 'Amount must be greater than 0' });
+
+/** Due date as YYYY-MM-DD, a real calendar date between 2000 and 2100. */
+export const dueDateString = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Due date must be a valid date')
+  .refine((v) => {
+    const [y, m, d] = v.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d && y >= 2000 && y <= 2100;
+  }, 'Due date must be a valid date');
+
 const notesString = z.string().trim().max(2000, 'Text must be at most 2000 characters');
 
 const optionalHttpsUrl = z
@@ -116,6 +129,16 @@ export const clientInputSchema = z.object({
   totalProjectAmount: amountNumber.optional().nullable(),
   advanceAmount: amountNumber.optional().nullable(),
   projectDueDate: z.string().trim().max(50).optional().nullable(),
+}).superRefine((c, ctx) => {
+  const total = c.totalProjectAmount ?? 0;
+  const advance = c.advanceAmount ?? 0;
+  if (advance > total) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['advanceAmount'],
+      message: 'Advance cannot be more than the total project amount',
+    });
+  }
 });
 
 export const clientActivityInputSchema = z.object({
@@ -127,12 +150,13 @@ export const clientActivityInputSchema = z.object({
 
 export const paymentInputSchema = z.object({
   id: z.string().trim().min(1).max(100).optional(),
-  company: z.string().trim().min(1, 'Company is required').max(100),
+  clientId: z.string().trim().min(1, 'Select a client').max(100).optional().nullable(),
+  company: z.string().trim().max(100).optional().default(''),
   serviceCategory: z.string().trim().min(1, 'Service category is required').max(100),
-  amount: amountNumber,
+  amount: positiveAmount,
   status: z.enum(PAYMENT_STATUSES).default('Pending'),
   date: z.string().trim().max(50).optional(),
-  dueDate: z.string().trim().min(1, 'Due date is required').max(50),
+  dueDate: dueDateString,
   assignedStaffId: z.string().trim().max(100).optional(),
 });
 
@@ -144,7 +168,7 @@ export const taskInputSchema = z.object({
   relatedName: z.string().trim().min(1).max(100),
   relatedId: z.string().trim().min(1).max(100),
   assignedStaffId: z.string().trim().max(100).optional(),
-  dueDate: z.string().trim().min(1, 'Due date is required').max(50),
+  dueDate: dueDateString,
   priority: z.enum(TASK_PRIORITIES).default('Medium'),
   status: z.enum(TASK_STATUSES).default('Pending'),
 });

@@ -62,6 +62,78 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** "YYYY-MM-DD" (already validated) -> Date at UTC midnight */
+function toDueDate(value: string): Date {
+  const [y, m, d] = value.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+/** Stored due date -> "YYYY-MM-DD" for the UI ('' when missing). */
+function fromDueDate(value: Date | null | undefined, legacy?: string | null): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  return legacy || '';
+}
+
+type PaymentRow = {
+  id: string;
+  invoiceNumber: string;
+  company: string;
+  serviceCategory: string;
+  amount: number;
+  status: string;
+  date: string;
+  dueDate: Date | null;
+  legacyDueDate: string | null;
+  clientId: string | null;
+  assignedStaffId: string;
+};
+
+function toPayment(p: PaymentRow): Payment {
+  return {
+    id: p.id,
+    invoiceNumber: p.invoiceNumber,
+    company: p.company,
+    serviceCategory: p.serviceCategory,
+    amount: p.amount,
+    status: p.status as Payment['status'],
+    date: p.date,
+    dueDate: fromDueDate(p.dueDate, p.legacyDueDate),
+    clientId: p.clientId,
+    assignedStaffId: p.assignedStaffId,
+  };
+}
+
+type TaskRow = {
+  id: string;
+  title: string;
+  description: string;
+  relatedType: string;
+  relatedName: string;
+  relatedId: string;
+  assignedStaffId: string;
+  dueDate: Date | null;
+  legacyDueDate: string | null;
+  priority: string;
+  status: string;
+};
+
+function toTask(t: TaskRow): Task {
+  return {
+    id: t.id,
+    title: t.title,
+    description: t.description,
+    relatedTo: {
+      type: t.relatedType as 'Lead' | 'Client',
+      name: t.relatedName,
+      id: t.relatedId,
+    },
+    assignedStaffId: t.assignedStaffId,
+    dueDate: fromDueDate(t.dueDate, t.legacyDueDate),
+    priority: t.priority as Task['priority'],
+    status: t.status as Task['status'],
+  };
+}
+
 function formatAuthor(session: AuthSession): string {
   if (session.isSwitched) {
     return `${session.effectiveUser.name} (by Admin ${session.realUser.name})`;
@@ -152,10 +224,26 @@ export async function getCrmData() {
         include: { activities: true },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.payment.findMany({
-        where: staffFilter,
-        orderBy: { createdAt: 'desc' },
-      }),
+      isAdmin
+        ? prisma.payment.findMany({ orderBy: { createdAt: 'desc' } })
+        : prisma.client
+            .findMany({ where: staffFilter, select: { id: true, name: true, company: true } })
+            .then((myClients) => {
+              const ids = myClients.map((c) => c.id);
+              const names = Array.from(
+                new Set(myClients.flatMap((c) => [c.name, c.company]).filter((n) => n && n.trim()))
+              );
+              return prisma.payment.findMany({
+                where: {
+                  OR: [
+                    { assignedStaffId: session.effectiveUser.id },
+                    { clientId: { in: ids } },
+                    { clientId: null, company: { in: names } },
+                  ],
+                },
+                orderBy: { createdAt: 'desc' },
+              });
+            }),
       prisma.task.findMany({
         where: staffFilter,
         orderBy: { createdAt: 'desc' },
@@ -190,20 +278,7 @@ export async function getCrmData() {
       lastLoginAt: isAdmin && 'lastLoginAt' in s ? s.lastLoginAt : null,
     }));
 
-    const formattedTasks: Task[] = tasks.map((t) => ({
-      id: t.id,
-      title: t.title,
-      description: t.description,
-      relatedTo: {
-        type: t.relatedType as 'Lead' | 'Client',
-        name: t.relatedName,
-        id: t.relatedId,
-      },
-      assignedStaffId: t.assignedStaffId,
-      dueDate: t.dueDate,
-      priority: t.priority as Task['priority'],
-      status: t.status as Task['status'],
-    }));
+    const formattedTasks: Task[] = tasks.map(toTask);
 
     return {
       success: true as const,
@@ -211,7 +286,7 @@ export async function getCrmData() {
         staffList,
         leads: leads as Lead[],
         clients: clients as Client[],
-        payments: payments as Payment[],
+        payments: payments.map(toPayment),
         tasks: formattedTasks,
         meetings: meetings as Meeting[],
         projects: projects as Project[],
@@ -668,16 +743,39 @@ export async function createOrUpdatePayment(input: unknown) {
 
     const data = parsed.data;
     const isAdmin = session.effectiveUser.role === 'Admin';
+    const me = session.effectiveUser.id;
+
+    // Resolve the client this invoice belongs to (real clients only).
+    let client: { id: string; name: string; company: string; assignedStaffId: string } | null = null;
+    if (data.clientId) {
+      client = await prisma.client.findUnique({
+        where: { id: data.clientId },
+        select: { id: true, name: true, company: true, assignedStaffId: true },
+      });
+      if (!client) {
+        return { success: false as const, error: 'Selected client was not found' };
+      }
+      if (!isAdmin && client.assignedStaffId !== me) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+    }
 
     if (data.id) {
       const existing = await prisma.payment.findUnique({ where: { id: data.id } });
       if (!existing) {
         return { success: false as const, error: 'Payment not found' };
       }
-      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
-        return { success: false as const, error: 'Not authorized' };
+      if (!isAdmin && existing.assignedStaffId !== me) {
+        const owner = existing.clientId
+          ? await prisma.client.findUnique({ where: { id: existing.clientId }, select: { assignedStaffId: true } })
+          : null;
+        if (owner?.assignedStaffId !== me) {
+          return { success: false as const, error: 'Not authorized' };
+        }
       }
 
+      const clientId = client ? client.id : existing.clientId;
+      const company = client ? client.company || client.name : data.company || existing.company;
       const assignedStaffId = isAdmin
         ? data.assignedStaffId || existing.assignedStaffId
         : existing.assignedStaffId;
@@ -685,12 +783,13 @@ export async function createOrUpdatePayment(input: unknown) {
       const updated = await prisma.payment.update({
         where: { id: data.id },
         data: {
-          company: data.company,
+          company,
+          clientId,
           serviceCategory: data.serviceCategory,
           amount: data.amount,
           status: data.status,
           date: data.date || existing.date,
-          dueDate: data.dueDate,
+          dueDate: toDueDate(data.dueDate),
           assignedStaffId,
         },
       });
@@ -704,24 +803,28 @@ export async function createOrUpdatePayment(input: unknown) {
         details: formatDetails(session, `updated payment ${updated.invoiceNumber}`),
       });
 
-      return { success: true as const, data: updated as Payment };
+      return { success: true as const, data: toPayment(updated) };
     }
 
     if (!isAdmin) {
       return { success: false as const, error: 'Not authorized' };
+    }
+    if (!client) {
+      return { success: false as const, error: 'Select a client for this payment' };
     }
 
     const invoiceNumber = await generateNextInvoiceNumber();
     const created = await prisma.payment.create({
       data: {
         invoiceNumber,
-        company: data.company,
+        clientId: client.id,
+        company: client.company || client.name,
         serviceCategory: data.serviceCategory,
         amount: data.amount,
         status: data.status,
         date: data.date || todayIsoDate(),
-        dueDate: data.dueDate,
-        assignedStaffId: data.assignedStaffId || session.effectiveUser.id,
+        dueDate: toDueDate(data.dueDate),
+        assignedStaffId: data.assignedStaffId || client.assignedStaffId || me,
       },
     });
 
@@ -734,7 +837,7 @@ export async function createOrUpdatePayment(input: unknown) {
       details: formatDetails(session, `created invoice ${created.invoiceNumber}`),
     });
 
-    return { success: true as const, data: created as Payment };
+    return { success: true as const, data: toPayment(created) };
   } catch (err) {
     return handleActionError(err);
   }
@@ -803,7 +906,7 @@ export async function createOrUpdateTask(input: unknown) {
           relatedName: data.relatedName,
           relatedId: data.relatedId,
           assignedStaffId,
-          dueDate: data.dueDate,
+          dueDate: toDueDate(data.dueDate),
           priority: data.priority,
           status: data.status,
         },
@@ -818,20 +921,7 @@ export async function createOrUpdateTask(input: unknown) {
         details: formatDetails(session, `updated task "${updated.title}"`),
       });
 
-      const formatted: Task = {
-        id: updated.id,
-        title: updated.title,
-        description: updated.description,
-        relatedTo: {
-          type: updated.relatedType as 'Lead' | 'Client',
-          name: updated.relatedName,
-          id: updated.relatedId,
-        },
-        assignedStaffId: updated.assignedStaffId,
-        dueDate: updated.dueDate,
-        priority: updated.priority as Task['priority'],
-        status: updated.status as Task['status'],
-      };
+      const formatted = toTask(updated);
 
       return { success: true as const, data: formatted };
     }
@@ -848,7 +938,7 @@ export async function createOrUpdateTask(input: unknown) {
         relatedName: data.relatedName,
         relatedId: data.relatedId,
         assignedStaffId,
-        dueDate: data.dueDate,
+        dueDate: toDueDate(data.dueDate),
         priority: data.priority,
         status: data.status,
       },
@@ -863,20 +953,7 @@ export async function createOrUpdateTask(input: unknown) {
       details: formatDetails(session, `created task "${created.title}"`),
     });
 
-    const formatted: Task = {
-      id: created.id,
-      title: created.title,
-      description: created.description,
-      relatedTo: {
-        type: created.relatedType as 'Lead' | 'Client',
-        name: created.relatedName,
-        id: created.relatedId,
-      },
-      assignedStaffId: created.assignedStaffId,
-      dueDate: created.dueDate,
-      priority: created.priority as Task['priority'],
-      status: created.status as Task['status'],
-    };
+    const formatted = toTask(created);
 
     return { success: true as const, data: formatted };
   } catch (err) {

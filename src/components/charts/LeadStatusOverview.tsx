@@ -3,7 +3,7 @@
 import React from 'react';
 import { useCrm } from '@/context/CrmContext';
 import { Lead, LeadStatus } from '@/types/crm';
-import { Sparkles, PhoneCall, Clock, XCircle, CheckCircle2, TrendingUp } from 'lucide-react';
+import { Sparkles, PhoneCall, Star, Clock, XCircle, CheckCircle2, TrendingUp } from 'lucide-react';
 import { clsx } from 'clsx';
 
 interface StageMeta {
@@ -20,7 +20,7 @@ const STAGES_META: StageMeta[] = [
     status: 'New',
     label: 'New',
     badgeLabel: 'Incoming',
-    badgeClass: 'bg-[#F5F0FF] text-[#743CF5] border-[#EDE5FF]',
+    badgeClass: 'bg-[#F5F0FF] text-[#743CF5] border-[#EDE5FF] dark:bg-[#743CF5]/20 dark:text-[#C49BFF] dark:border-[#743CF5]/40',
     barColor: '#743CF5', // Primary Purple
     icon: Sparkles,
   },
@@ -28,15 +28,23 @@ const STAGES_META: StageMeta[] = [
     status: 'Contacted',
     label: 'Contacted',
     badgeLabel: 'In Progress',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50',
     barColor: '#3B82F6', // Blue
     icon: PhoneCall,
+  },
+  {
+    status: 'Interested',
+    label: 'Interested',
+    badgeLabel: 'Warm',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/50',
+    barColor: '#0EA5E9', // Sky
+    icon: Star,
   },
   {
     status: 'Follow Up',
     label: 'Follow Up',
     badgeLabel: 'Action Required',
-    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/50',
     barColor: '#F97316', // Orange
     icon: Clock,
   },
@@ -44,7 +52,7 @@ const STAGES_META: StageMeta[] = [
     status: 'Not Interested',
     label: 'Not Interested',
     badgeLabel: 'Disqualified',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
     barColor: '#F43F5E', // Pink / Rose
     icon: XCircle,
   },
@@ -52,7 +60,7 @@ const STAGES_META: StageMeta[] = [
     status: 'Success',
     label: 'Success',
     badgeLabel: 'Converted',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
     barColor: '#10B981', // Mint / Green
     icon: CheckCircle2,
   },
@@ -86,7 +94,8 @@ export const LeadStatusOverview: React.FC<LeadStatusOverviewProps> = ({ leadsLis
   const convertedCount = leads.filter((l) => l.status === 'Success').length;
   const conversionRate = Math.round((convertedCount / totalLeads) * 100);
   const activePipelineCount = leads.filter(
-    (l) => l.status === 'New' || l.status === 'Contacted' || l.status === 'Follow Up'
+    (l) =>
+      l.status === 'New' || l.status === 'Contacted' || l.status === 'Interested' || l.status === 'Follow Up'
   ).length;
 
   return (

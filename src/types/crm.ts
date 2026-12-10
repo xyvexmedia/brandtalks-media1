@@ -90,7 +90,10 @@ export interface Payment {
   amount: number;
   status: PaymentStatus;
   date: string;
+  /** Due date as YYYY-MM-DD ('' if not set) */
   dueDate: string;
+  /** Client this invoice belongs to (older records may only match by company) */
+  clientId?: string | null;
   assignedStaffId: string;
 }
 

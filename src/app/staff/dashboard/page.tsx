@@ -11,6 +11,8 @@ import { FormDialog } from '@/components/ui/FormDialog';
 import { StaffPerformanceChart } from '@/components/charts/StaffPerformanceChart';
 import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { useCrm } from '@/context/CrmContext';
+import { financeSummary, formatDueDate, isOverdue, paymentsForClient } from '@/lib/finance';
+import { OverdueBadge } from '@/components/ui/OverdueBadge';
 import { Meeting } from '@/types/crm';
 import {
   Users,
@@ -39,6 +41,7 @@ export default function StaffDashboardPage() {
   const {
     currentUser,
     leads,
+    clients,
     tasks,
     meetings,
     projects,
@@ -127,9 +130,12 @@ export default function StaffDashboardPage() {
   }, [myLeadFollowUps, myPendingTasks]);
 
   // 6. Pending Payments: payments assigned to staff not yet received in full
+  // Invoices assigned to this staff member or raised for any of their clients
+  const myClients = useMemo(() => clients.filter((c) => c.assignedStaffId === staffId), [clients, staffId]);
   const myPayments = useMemo(() => {
-    return payments.filter((p) => p.assignedStaffId === staffId);
-  }, [payments, staffId]);
+    const ids = new Set(myClients.flatMap((c) => paymentsForClient(c, payments).map((p) => p.id)));
+    return payments.filter((p) => p.assignedStaffId === staffId || ids.has(p.id));
+  }, [payments, myClients, staffId]);
 
   const pendingPayments = useMemo(() => {
     return myPayments.filter(
@@ -138,8 +144,8 @@ export default function StaffDashboardPage() {
   }, [myPayments]);
 
   const totalPendingAmount = useMemo(() => {
-    return pendingPayments.reduce((acc, p) => acc + (p.amount || 0), 0);
-  }, [pendingPayments]);
+    return financeSummary(myClients, myPayments).pending;
+  }, [myClients, myPayments]);
 
   // Schedule Meeting Modal State
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -477,7 +483,8 @@ export default function StaffDashboardPage() {
                           <span className="font-medium text-[#17182D] dark:text-[#F3F4F8]">{item.relatedName}</span>
                         </span>
                         <span>•</span>
-                        <span className="font-medium text-amber-700 dark:text-amber-400">Due {item.dueDate}</span>
+                        <span className="font-medium text-amber-700 dark:text-amber-400">Due {formatDueDate(item.dueDate)}</span>
+                        <OverdueBadge dueDate={item.dueDate} done={false} />
                       </p>
                     </div>
                   </div>
@@ -728,11 +735,12 @@ export default function StaffDashboardPage() {
                     <span
                       className={clsx(
                         'font-medium',
-                        p.status === 'Overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
+                        p.status === 'Overdue' || isOverdue(p.dueDate, p.status === 'Paid') ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
                       )}
                     >
-                      {p.dueDate}
-                    </span>
+                      {formatDueDate(p.dueDate)}
+                    </span>{' '}
+                    <OverdueBadge dueDate={p.dueDate} done={p.status === 'Paid'} />
                   </td>
                   <td className="py-3.5">
                     <PaymentStatusDropdown

@@ -23,6 +23,8 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import { OverdueBadge } from '@/components/ui/OverdueBadge';
+import { financeSummary, formatDueDate, isOverdue, paymentsForClient } from '@/lib/finance';
 
 function StaffPaymentsContent() {
   const { currentUser, payments, clients, updatePayment, showBackendNotice } = useCrm();
@@ -47,26 +49,22 @@ function StaffPaymentsContent() {
     return clients.filter((c) => c.assignedStaffId === staffId);
   }, [clients, staffId]);
 
+  // Invoices for this staff member: assigned to them, or raised for any of their clients
   const myAssignedPayments = useMemo(() => {
-    return payments.filter((p) => p.assignedStaffId === staffId);
-  }, [payments, staffId]);
+    const clientPaymentIds = new Set(
+      myAssignedClients.flatMap((c) => paymentsForClient(c, payments).map((p) => p.id))
+    );
+    return payments.filter((p) => p.assignedStaffId === staffId || clientPaymentIds.has(p.id));
+  }, [payments, myAssignedClients, staffId]);
 
-  // Dynamic Metrics: Total Project Value, Total Received, and Pending Amount
-  const totalProjectValue = useMemo(() => {
-    const clientsTotal = myAssignedClients.reduce((acc, c) => acc + (c.totalProjectAmount || c.totalRevenue || 0), 0);
-    const paymentsTotal = myAssignedPayments.reduce((acc, p) => acc + (p.amount || 0), 0);
-    return Math.max(clientsTotal, paymentsTotal);
-  }, [myAssignedClients, myAssignedPayments]);
-
-  const totalReceived = useMemo(() => {
-    const clientsAdvance = myAssignedClients.reduce((acc, c) => acc + (c.advanceAmount || 0), 0);
-    const paymentsPaid = myAssignedPayments.filter((p) => p.status === 'Paid').reduce((acc, p) => acc + (p.amount || 0), 0);
-    return Math.max(clientsAdvance, paymentsPaid);
-  }, [myAssignedClients, myAssignedPayments]);
-
-  const pendingAmount = useMemo(() => {
-    return Math.max(0, totalProjectValue - totalReceived);
-  }, [totalProjectValue, totalReceived]);
+  // Shared finance rules: received = advance + PAID payments, balance = max(0, total - received)
+  const summary = useMemo(
+    () => financeSummary(myAssignedClients, myAssignedPayments),
+    [myAssignedClients, myAssignedPayments]
+  );
+  const totalProjectValue = summary.total;
+  const totalReceived = summary.received;
+  const pendingAmount = summary.balance;
 
   const tabCounts = useMemo(() => {
     return {
@@ -222,10 +220,10 @@ function StaffPaymentsContent() {
               <span
                 className={clsx(
                   'font-medium',
-                  p.status === 'Overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
+                  p.status === 'Overdue' || isOverdue(p.dueDate, p.status === 'Paid') ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
                 )}
               >
-                Due: {p.dueDate}
+                Due: {formatDueDate(p.dueDate)} <OverdueBadge dueDate={p.dueDate} done={p.status === 'Paid'} />
               </span>
             </div>
 
@@ -304,11 +302,12 @@ function StaffPaymentsContent() {
                     <span
                       className={clsx(
                         'font-medium',
-                        p.status === 'Overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
+                        p.status === 'Overdue' || isOverdue(p.dueDate, p.status === 'Paid') ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[#73788D] dark:text-[#9DA3BF]'
                       )}
                     >
-                      {p.dueDate}
-                    </span>
+                      {formatDueDate(p.dueDate)}
+                    </span>{' '}
+                    <OverdueBadge dueDate={p.dueDate} done={p.status === 'Paid'} />
                   </td>
                   <td className="py-3.5 px-4">
                     <PaymentStatusDropdown

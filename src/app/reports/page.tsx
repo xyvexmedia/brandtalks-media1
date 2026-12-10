@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { INITIAL_REPORTS } from '@/lib/demo-data';
 import { useCrm } from '@/context/CrmContext';
+import { financeSummary } from '@/lib/finance';
 import {
   Users,
   Target,
@@ -27,7 +28,8 @@ export default function ReportsPage() {
   const filteredLeads = useMemo(() => leads.filter((l) => matchesDate(l.date)), [leads, dateFilter]);
   const filteredClients = useMemo(() => clients.filter((c) => matchesDate(c.joinedDate)), [clients, dateFilter]);
   const filteredPayments = useMemo(() => payments.filter((p) => matchesDate(p.date)), [payments, dateFilter]);
-  const totalRevenue = filteredPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  // Shared finance rules: received = advance + PAID payments
+  const totalRevenue = financeSummary(filteredClients, filteredPayments).received;
   const conversions = filteredLeads.filter((l) => l.status === 'Success').length;
 
   return (
@@ -90,7 +92,7 @@ export default function ReportsPage() {
           cardBorderColor="border-[#DCF6E8] dark:border-[#23284B]"
         />
         <StatCard
-          label="Revenue"
+          label="Revenue Received"
           value={`₹${totalRevenue.toLocaleString('en-IN')}`}
           change="22%"
           isPositive={true}

@@ -9,6 +9,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormDialog } from '@/components/ui/FormDialog';
 import { Task, TaskPriority, TaskStatus } from '@/types/crm';
 import { useCrm } from '@/context/CrmContext';
+import { formatDueDate } from '@/lib/finance';
+import { OverdueBadge } from '@/components/ui/OverdueBadge';
 import {
   Plus,
   CheckSquare,
@@ -31,13 +33,14 @@ export default function TasksPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Add Task form state
+  const [taskFormError, setTaskFormError] = useState('');
   const [taskForm, setTaskForm] = useState({
     title: '',
     description: '',
-    relatedName: 'ABC Enterprises',
+    relatedName: '',
     relatedType: 'Lead' as 'Lead' | 'Client',
     assignedStaffId: staffList[0]?.id || '',
-    dueDate: 'Oct 25, 2024',
+    dueDate: '',
     priority: 'High' as TaskPriority,
     status: 'Pending' as TaskStatus,
   });
@@ -70,6 +73,15 @@ export default function TasksPage() {
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskForm.title) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(taskForm.dueDate)) {
+      setTaskFormError('Please choose a valid due date');
+      return;
+    }
+    if (!taskForm.relatedName.trim()) {
+      setTaskFormError('Please enter what this task is related to');
+      return;
+    }
+    setTaskFormError('');
     addTask({
       title: taskForm.title,
       description: taskForm.description,
@@ -87,10 +99,10 @@ export default function TasksPage() {
     setTaskForm({
       title: '',
       description: '',
-      relatedName: 'ABC Enterprises',
+      relatedName: '',
       relatedType: 'Lead',
       assignedStaffId: staffList[0]?.id || '',
-      dueDate: 'Oct 25, 2024',
+      dueDate: '',
       priority: 'High',
       status: 'Pending',
     });
@@ -233,7 +245,8 @@ export default function TasksPage() {
 
                     <div className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-crm-slate dark:text-[#9DA3BF]" />
-                      <span>Due {task.dueDate}</span>
+                      <span>Due {formatDueDate(task.dueDate)}</span>
+                    <OverdueBadge dueDate={task.dueDate} done={task.status === 'Completed'} />
                     </div>
                   </div>
                 </div>
@@ -339,12 +352,12 @@ export default function TasksPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date</label>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date *</label>
               <input
-                type="text"
+                type="date"
+                required
                 value={taskForm.dueDate}
                 onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })}
-                placeholder="e.g. Oct 25, 2024"
                 className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-2 focus:ring-crm-primary/20"
               />
             </div>
@@ -362,6 +375,9 @@ export default function TasksPage() {
             </div>
           </div>
 
+          {taskFormError && (
+            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{taskFormError}</p>
+          )}
           <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
             <button
               type="button"

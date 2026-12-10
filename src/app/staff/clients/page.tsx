@@ -12,6 +12,7 @@ import { ClientStatusDropdown } from '@/components/clients/ClientStatusDropdown'
 import { FormDialog } from '@/components/ui/FormDialog';
 import { Client, ClientStatus, ClientActivity } from '@/types/crm';
 import { useCrm } from '@/context/CrmContext';
+import { clientFinance } from '@/lib/finance';
 import {
   Plus,
   Users,
@@ -34,10 +35,10 @@ import {
 import { clsx } from 'clsx';
 
 function StaffClientsContent() {
-  const { currentUser, clients, addClient, updateClient, addClientActivity } = useCrm();
+  const { currentUser, clients, payments, addClient, updateClient, addClientActivity } = useCrm();
 
   const searchParams = useSearchParams();
-  const initialStatus = searchParams?.get('status') || 'Active';
+  const initialStatus = searchParams?.get('status') || 'ALL';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeStatusTab, setActiveStatusTab] = useState(initialStatus);
@@ -59,6 +60,7 @@ function StaffClientsContent() {
   const [activityType, setActivityType] = useState<ClientActivity['type']>('note');
 
   // Add Client form
+  const [clientFormError, setClientFormError] = useState('');
   const [clientForm, setClientForm] = useState({
     name: '',
     company: '',
@@ -80,6 +82,7 @@ function StaffClientsContent() {
   const tabCounts = useMemo(() => {
     return {
       ALL: myAssignedClients.length,
+      Processing: myAssignedClients.filter((c) => c.status === 'Processing').length,
       Active: myAssignedClients.filter((c) => c.status === 'Active').length,
       Inactive: myAssignedClients.filter((c) => c.status === 'Inactive').length,
       'Pending Payment': myAssignedClients.filter(
@@ -133,6 +136,17 @@ function parseClientDueDate(dateStr?: string): number {
   const handleCreateClient = (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientForm.name) return;
+    const totalAmt = Number(clientForm.totalProjectAmount) || 0;
+    const advanceAmt = Number(clientForm.advanceAmount) || 0;
+    if (totalAmt < 0 || advanceAmt < 0) {
+      setClientFormError('Amounts cannot be negative');
+      return;
+    }
+    if (advanceAmt > totalAmt) {
+      setClientFormError('Advance cannot be more than the total project amount');
+      return;
+    }
+    setClientFormError('');
     addClient({
       ...clientForm,
       totalProjectAmount: Number(clientForm.totalProjectAmount) || 0,
@@ -288,6 +302,18 @@ function parseClientDueDate(dateStr?: string): number {
           onChange={(key) => setActiveStatusTab((prev) => (prev === key ? 'ALL' : key))}
           options={[
             {
+              key: 'ALL',
+              label: 'All',
+              count: tabCounts.ALL,
+              icon: <Users className="w-4 h-4 text-[#743CF5] dark:text-[#B47EFF]" />,
+            },
+            {
+              key: 'Processing',
+              label: 'Processing',
+              count: tabCounts.Processing,
+              icon: <Briefcase className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
+            },
+            {
               key: 'Active',
               label: 'Active',
               count: tabCounts.Active,
@@ -338,9 +364,10 @@ function parseClientDueDate(dateStr?: string): number {
         onPageChange={setCurrentPage}
         emptyMessage="No assigned clients found"
         renderMobileCard={(client) => {
-          const totalVal = client.totalProjectAmount || client.totalRevenue || 0;
-          const adv = client.advanceAmount || 0;
-          const bal = Math.max(0, totalVal - adv);
+          const fin = clientFinance(client, payments);
+          const totalVal = fin.total;
+          const adv = fin.received;
+          const bal = fin.balance;
 
           return (
             <div
@@ -399,7 +426,7 @@ function parseClientDueDate(dateStr?: string): number {
                   <span className="font-bold text-[#17182D] dark:text-[#F3F4F8] text-[11px]">₹{totalVal.toLocaleString('en-IN')}</span>
                 </div>
                 <div>
-                  <span className="text-teal-700 dark:text-teal-400 block">Advance</span>
+                  <span className="text-teal-700 dark:text-teal-400 block">Received</span>
                   <span className="font-bold text-teal-700 dark:text-teal-400 text-[11px]">₹{adv.toLocaleString('en-IN')}</span>
                 </div>
                 <div>
@@ -545,6 +572,7 @@ function parseClientDueDate(dateStr?: string): number {
                 <input
                   type="number"
                   min="0"
+                  max={Number(clientForm.totalProjectAmount) || 0}
                   value={clientForm.advanceAmount}
                   onChange={(e) => setClientForm({ ...clientForm, advanceAmount: e.target.value })}
                   placeholder="e.g. 15000"
@@ -552,6 +580,11 @@ function parseClientDueDate(dateStr?: string): number {
                 />
               </div>
             </div>
+            {(clientFormError || Number(clientForm.advanceAmount) > Number(clientForm.totalProjectAmount || 0)) && (
+              <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                {clientFormError || 'Advance cannot be more than the total project amount'}
+              </p>
+            )}
           </div>
 
           {/* 5. Project Due Date & Contact Phone */}
@@ -668,7 +701,7 @@ function parseClientDueDate(dateStr?: string): number {
                     <span className="font-semibold text-[#17182D] dark:text-[#F3F4F8]">{selectedClient.requirements}</span>
                   </div>
                 )}
-                {(selectedClient.totalProjectAmount || selectedClient.advanceAmount) && (
+                {(selectedClient.totalProjectAmount || selectedClient.advanceAmount || clientFinance(selectedClient, payments).paid > 0) ? (
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EBEDF5] dark:border-[#23284B] text-center">
                     <div className="p-2 rounded-lg bg-white dark:bg-[#12152B] border border-[#EBEDF5] dark:border-[#23284B]">
                       <div className="text-[10px] text-[#73788D] dark:text-[#9DA3BF] uppercase font-semibold">Total Amount</div>
@@ -677,19 +710,19 @@ function parseClientDueDate(dateStr?: string): number {
                       </div>
                     </div>
                     <div className="p-2 rounded-lg bg-white dark:bg-[#12152B] border border-[#EBEDF5] dark:border-[#23284B]">
-                      <div className="text-[10px] text-emerald-700 dark:text-emerald-400 uppercase font-semibold">Advance Paid</div>
+                      <div className="text-[10px] text-emerald-700 dark:text-emerald-400 uppercase font-semibold">Received</div>
                       <div className="font-bold text-emerald-700 dark:text-emerald-400 text-xs">
-                        ₹{(selectedClient.advanceAmount || 0).toLocaleString('en-IN')}
+                        ₹{clientFinance(selectedClient, payments).received.toLocaleString('en-IN')}
                       </div>
                     </div>
                     <div className="p-2 rounded-lg bg-white dark:bg-[#12152B] border border-[#EBEDF5] dark:border-[#23284B]">
                       <div className="text-[10px] text-amber-700 dark:text-amber-400 uppercase font-semibold">Balance Due</div>
                       <div className="font-bold text-amber-700 dark:text-amber-400 text-xs">
-                        ₹{Math.max(0, (selectedClient.totalProjectAmount || 0) - (selectedClient.advanceAmount || 0)).toLocaleString('en-IN')}
+                        ₹{clientFinance(selectedClient, payments).balance.toLocaleString('en-IN')}
                       </div>
                     </div>
                   </div>
-                )}
+                ) : null}
               </div>
             )}
 

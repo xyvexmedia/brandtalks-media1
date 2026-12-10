@@ -28,6 +28,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import { financeSummary, formatDueDate, isOverdue, todayISO } from '@/lib/finance';
 
 export default function PaymentsPage() {
   const { payments, clients, addPayment, updatePayment, deletePayment, showBackendNotice } = useCrm();
@@ -40,38 +41,26 @@ export default function PaymentsPage() {
   // Edit Payment State
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [editForm, setEditForm] = useState({
+    clientId: '',
     company: '',
-    serviceCategory: 'Tech Training',
-    amount: 50000,
-    status: 'Paid' as PaymentStatus,
+    serviceCategory: '',
+    amount: '' as string | number,
+    status: 'Pending' as PaymentStatus,
     date: '',
     dueDate: '',
     assignedStaffId: '',
   });
+  const [formError, setFormError] = useState('');
 
   // Delete Payment State
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
 
-  // Dynamic Metrics Calculation: Total Project Value, Total Received, and Pending Amount
-  const totalProjectValue = useMemo(() => {
-    const clientsTotal = clients.reduce((acc, c) => acc + (c.totalProjectAmount || c.totalRevenue || 0), 0);
-    const paymentsTotal = payments.reduce((acc, p) => acc + (p.amount || 0), 0);
-    return Math.max(clientsTotal, paymentsTotal);
-  }, [clients, payments]);
-
-  const totalReceived = useMemo(() => {
-    const clientsAdvance = clients.reduce((acc, c) => acc + (c.advanceAmount || 0), 0);
-    const paymentsPaid = payments.filter((p) => p.status === 'Paid').reduce((acc, p) => acc + (p.amount || 0), 0);
-    return Math.max(clientsAdvance, paymentsPaid);
-  }, [clients, payments]);
-
-  const pendingAmount = useMemo(() => {
-    return Math.max(0, totalProjectValue - totalReceived);
-  }, [totalProjectValue, totalReceived]);
-
-  const overdueAmount = useMemo(() => {
-    return payments.filter((p) => p.status === 'Overdue').reduce((acc, p) => acc + (p.amount || 0), 0);
-  }, [payments]);
+  // Shared finance rules: received = advance + PAID payments, balance = max(0, total - received)
+  const summary = useMemo(() => financeSummary(clients, payments), [clients, payments]);
+  const totalProjectValue = summary.total;
+  const totalReceived = summary.received;
+  const pendingAmount = summary.balance;
+  const overdueAmount = summary.overdue;
 
   const statusCounts = useMemo(() => {
     return {
@@ -83,15 +72,20 @@ export default function PaymentsPage() {
   }, [payments]);
 
   // Add Payment form state
-  const [paymentForm, setPaymentForm] = useState({
-    company: '',
-    serviceCategory: 'Tech Training',
-    amount: 50000,
-    status: 'Paid' as PaymentStatus,
-    date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    assignedStaffId: '',
-  });
+  const emptyPaymentForm = {
+    clientId: '',
+    serviceCategory: '',
+    amount: '' as string | number,
+    status: 'Pending' as PaymentStatus,
+    dueDate: '',
+  };
+  const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
+
+  const validatePaymentInput = (amount: number, dueDate: string): string => {
+    if (!Number.isFinite(amount) || amount <= 0) return 'Amount must be greater than 0';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return 'Please choose a valid due date';
+    return '';
+  };
 
   const { filter: dateFilter, setFilter: setDateFilter, matchesDate } = useDateRangeFilter('all');
 
@@ -115,29 +109,43 @@ export default function PaymentsPage() {
 
   const handleCreatePayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentForm.company) return;
-    addPayment(paymentForm);
-    setIsAddModalOpen(false);
-    setPaymentForm({
-      company: '',
-      serviceCategory: 'Tech Training',
-      amount: 50000,
-      status: 'Paid',
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      assignedStaffId: '',
+    const client = clients.find((c) => c.id === paymentForm.clientId);
+    if (!client) {
+      setFormError('Please select a client');
+      return;
+    }
+    const amount = Number(paymentForm.amount);
+    const err = validatePaymentInput(amount, paymentForm.dueDate);
+    if (err) {
+      setFormError(err);
+      return;
+    }
+    setFormError('');
+    addPayment({
+      clientId: client.id,
+      company: client.company || client.name,
+      serviceCategory: paymentForm.serviceCategory.trim(),
+      amount,
+      status: paymentForm.status,
+      date: todayISO(),
+      dueDate: paymentForm.dueDate,
+      assignedStaffId: client.assignedStaffId,
     });
+    setIsAddModalOpen(false);
+    setPaymentForm(emptyPaymentForm);
   };
 
   const handleOpenEdit = (payment: Payment) => {
+    setFormError('');
     setEditingPayment(payment);
     setEditForm({
+      clientId: payment.clientId || '',
       company: payment.company,
       serviceCategory: payment.serviceCategory,
       amount: payment.amount,
       status: payment.status,
       date: payment.date,
-      dueDate: payment.dueDate,
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(payment.dueDate) ? payment.dueDate : '',
       assignedStaffId: payment.assignedStaffId || '',
     });
   };
@@ -145,7 +153,23 @@ export default function PaymentsPage() {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPayment) return;
-    updatePayment(editingPayment.id, editForm);
+    const amount = Number(editForm.amount);
+    const err = validatePaymentInput(amount, editForm.dueDate);
+    if (err) {
+      setFormError(err);
+      return;
+    }
+    const client = clients.find((c) => c.id === editForm.clientId);
+    setFormError('');
+    updatePayment(editingPayment.id, {
+      clientId: client ? client.id : editingPayment.clientId ?? null,
+      company: client ? client.company || client.name : editingPayment.company,
+      serviceCategory: editForm.serviceCategory.trim(),
+      amount,
+      status: editForm.status,
+      date: editForm.date,
+      dueDate: editForm.dueDate,
+    });
     setEditingPayment(null);
   };
 
@@ -222,7 +246,10 @@ export default function PaymentsPage() {
       {/* Action Banner: Add Payment */}
       <div className="mb-6">
         <button
-          onClick={() => setIsAddModalOpen(true)}
+          onClick={() => {
+            setFormError('');
+            setIsAddModalOpen(true);
+          }}
           className="w-full py-2.5 px-4 bg-crm-primary hover:bg-crm-primaryHover text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all"
         >
           <Plus className="w-4 h-4" />
@@ -279,6 +306,13 @@ export default function PaymentsPage() {
                     <span>{p.date}</span>
                     <span>•</span>
                     <span className="text-[#4B5563] dark:text-[#9DA3BF] font-medium">{p.serviceCategory}</span>
+                    <span>•</span>
+                    <span>Due {formatDueDate(p.dueDate)}</span>
+                    {isOverdue(p.dueDate, p.status === 'Paid') && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold uppercase tracking-wide">
+                        Overdue
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -340,28 +374,22 @@ export default function PaymentsPage() {
             <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Client / Company *</label>
             <select
               required
-              value={paymentForm.company}
-              onChange={(e) => setPaymentForm({ ...paymentForm, company: e.target.value })}
+              value={paymentForm.clientId}
+              onChange={(e) => setPaymentForm({ ...paymentForm, clientId: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
             >
-              <option value="">Select a company</option>
+              <option value="">{clients.length ? 'Select a client' : 'No clients yet — add a client first'}</option>
               {clients.map((c) => (
-                <option key={c.id} value={c.name}>
-                  {c.name}
+                <option key={c.id} value={c.id}>
+                  {c.company && c.company !== c.name ? `${c.name} (${c.company})` : c.name}
                 </option>
               ))}
-              <option value="ABC Enterprises">ABC Enterprises</option>
-              <option value="Global Traders">Global Traders</option>
-              <option value="Tech Solutions">Tech Solutions</option>
-              <option value="Delta Systems">Delta Systems</option>
-              <option value="Sunrise Corp">Sunrise Corp</option>
-              <option value="Bright Future">Bright Future</option>
             </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Service / Description</label>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Service / Description *</label>
               <input
                 type="text"
                 required
@@ -376,8 +404,12 @@ export default function PaymentsPage() {
               <input
                 type="number"
                 required
+                min={1}
+                step="any"
+                inputMode="decimal"
                 value={paymentForm.amount}
-                onChange={(e) => setPaymentForm({ ...paymentForm, amount: Number(e.target.value) })}
+                onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
+                placeholder="0"
                 className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
               />
             </div>
@@ -397,17 +429,20 @@ export default function PaymentsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date</label>
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date *</label>
               <input
-                type="text"
+                type="date"
+                required
                 value={paymentForm.dueDate}
                 onChange={(e) => setPaymentForm({ ...paymentForm, dueDate: e.target.value })}
-                placeholder="e.g. Oct 30, 2024"
                 className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
               />
             </div>
           </div>
 
+          {formError && (
+            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{formError}</p>
+          )}
           <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
             <button
               type="button"
@@ -436,14 +471,19 @@ export default function PaymentsPage() {
         {editingPayment && (
           <form onSubmit={handleSaveEdit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Client / Company *</label>
-              <input
-                type="text"
-                required
-                value={editForm.company}
-                onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
+              <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Client *</label>
+              <select
+                value={editForm.clientId}
+                onChange={(e) => setEditForm({ ...editForm, clientId: e.target.value })}
                 className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
-              />
+              >
+                <option value="">{editForm.company || 'Select a client'}</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company && c.company !== c.name ? `${c.name} (${c.company})` : c.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -462,9 +502,11 @@ export default function PaymentsPage() {
                 <input
                   type="number"
                   required
-                  min={0}
+                  min={1}
+                  step="any"
+                  inputMode="decimal"
                   value={editForm.amount}
-                  onChange={(e) => setEditForm({ ...editForm, amount: Number(e.target.value) })}
+                  onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
                 />
               </div>
@@ -494,17 +536,20 @@ export default function PaymentsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date</label>
+                <label className="block text-xs font-semibold text-crm-navy dark:text-[#F3F4F8] mb-1">Due Date *</label>
                 <input
-                  type="text"
+                  type="date"
+                  required
                   value={editForm.dueDate}
                   onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
-                  placeholder="e.g. Oct 30, 2024"
                   className="w-full px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8] focus:outline-none focus:ring-1 focus:ring-[#743CF5]"
                 />
               </div>
             </div>
 
+            {formError && (
+              <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{formError}</p>
+            )}
             <div className="pt-3 border-t border-crm-border dark:border-[#23284B] flex justify-end gap-2">
               <button
                 type="button"

@@ -23,6 +23,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
+import { financeSummary } from '@/lib/finance';
 import { DateRangeFilter, useDateRangeFilter } from '@/components/ui/DateRangeFilter';
 
 export default function DashboardPage() {
@@ -46,13 +47,11 @@ export default function DashboardPage() {
 
   const totalLeads = filteredLeads.length;
   const activeClients = filteredClients.filter((c) => c.status === 'Active').length;
-  const totalRevenue = filteredPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  const totalReceived = filteredPayments
-    .filter((p) => p.status === 'Paid')
-    .reduce((sum, p) => sum + (p.amount || 0), 0);
-  const pendingPayment = filteredPayments
-    .filter((p) => p.status !== 'Paid')
-    .reduce((sum, p) => sum + (p.amount || 0), 0);
+  // Shared finance rules (same numbers as Payments, Reports and client pages)
+  const summary = financeSummary(filteredClients, filteredPayments);
+  const totalRevenue = summary.total;
+  const totalReceived = summary.received;
+  const pendingPayment = summary.balance;
 
   return (
     <AppShell title="Dashboard">
