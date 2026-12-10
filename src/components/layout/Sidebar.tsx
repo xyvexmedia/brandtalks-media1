@@ -26,7 +26,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, isStaffMode = false }) => {
   const pathname = usePathname();
-  const { notifications, currentUser } = useCrm();
+  const { notifications } = useCrm();
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -158,33 +158,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, isStaffMode =
           })}
         </nav>
 
-        {/* Workspace Switcher Footer with generous bottom padding and safe-area support */}
+        {/* Sidebar footer */}
         <div className="p-3.5 pb-[max(env(safe-area-inset-bottom),1.75rem)] border-t border-[#1B1E3F] bg-[#090C22]">
-          {(!isStaffMode || currentUser.role === 'Admin') && (
-            <>
-              <div className="text-[10px] font-semibold text-[#8E92BC] uppercase tracking-wider mb-2">
-                Switch Workspace
-              </div>
-              <Link
-                href={isStaffMode ? '/dashboard' : '/staff/dashboard'}
-                className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#1A1D3D] hover:bg-[#252952] active:scale-95 text-white border border-[#2D3261] transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#743CF5] min-h-[42px]"
-              >
-                {isStaffMode ? (
-                  <>
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#C49BFF]" />
-                    Switch to Admin Portal
-                  </>
-                ) : (
-                  <>
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    Switch to Staff Portal
-                  </>
-                )}
-              </Link>
-            </>
-          )}
-
-          <div className={clsx('text-[10px] text-[#8E92BC]/70 text-center', (!isStaffMode || currentUser.role === 'Admin') && 'mt-2')}>
+          <div className="text-[10px] text-[#8E92BC]/70 text-center">
             Brandtalks Media CRM
           </div>
         </div>
