@@ -2,24 +2,117 @@
 
 import { prisma } from '@/lib/prisma';
 import {
-  Staff,
-  Lead,
+  AuthError,
+  logActivity,
+  requireAdmin,
+  requireUser,
+  type AuthSession,
+} from '@/lib/auth';
+import {
+  clientActivityInputSchema,
+  clientInputSchema,
+  companySettingsInputSchema,
+  leadFollowUpInputSchema,
+  leadInputSchema,
+  leadNoteInputSchema,
+  meetingInputSchema,
+  paymentInputSchema,
+  projectInputSchema,
+  taskInputSchema,
+} from '@/lib/validation';
+import type {
   Client,
-  Payment,
-  Task,
-  NotificationItem,
-  CompanySettings,
+  Lead,
   Meeting,
+  NotificationItem,
+  Payment,
   Project,
-  LeadNote,
-  LeadFollowUp,
-  ClientActivity,
+  Role,
+  Staff,
+  Task,
 } from '@/types/crm';
+
+const AVATAR_COLORS = [
+  'bg-blue-100 text-blue-700',
+  'bg-emerald-100 text-emerald-700',
+  'bg-amber-100 text-amber-700',
+  'bg-purple-100 text-purple-700',
+  'bg-indigo-100 text-indigo-700',
+  'bg-rose-100 text-rose-700',
+];
+
+function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'NA';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getAvatarColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatAuthor(session: AuthSession): string {
+  if (session.isSwitched) {
+    return `${session.effectiveUser.name} (by Admin ${session.realUser.name})`;
+  }
+  return session.effectiveUser.name;
+}
+
+function formatDetails(session: AuthSession, actionText: string): string {
+  if (session.isSwitched) {
+    return `${session.realUser.name} (as ${session.effectiveUser.name}) ${actionText}`;
+  }
+  return `${session.effectiveUser.name} ${actionText}`;
+}
+
+function handleActionError(err: unknown) {
+  if (err instanceof AuthError) {
+    return {
+      success: false as const,
+      error: err.status === 401 ? 'Unauthorized' : 'Not authorized',
+    };
+  }
+  console.error('CRM action error:', err);
+  return { success: false as const, error: 'Something went wrong' };
+}
+
+async function generateNextInvoiceNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `INV-${year}-`;
+  const existing = await prisma.payment.findMany({
+    where: { invoiceNumber: { startsWith: prefix } },
+    select: { invoiceNumber: true },
+  });
+
+  let maxSeq = 0;
+  for (const row of existing) {
+    const suffix = row.invoiceNumber.slice(prefix.length);
+    const num = parseInt(suffix, 10);
+    if (!Number.isNaN(num) && num > maxSeq) {
+      maxSeq = num;
+    }
+  }
+
+  return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+}
 
 export async function getCrmData() {
   try {
+    const session = await requireUser();
+    const isAdmin = session.effectiveUser.role === 'Admin';
+    const staffFilter = isAdmin ? {} : { assignedStaffId: session.effectiveUser.id };
+
     const [
-      staffList,
+      staffRows,
       leads,
       clients,
       payments,
@@ -29,22 +122,61 @@ export async function getCrmData() {
       notifications,
       settings,
     ] = await Promise.all([
-      prisma.staff.findMany({ orderBy: { createdAt: 'asc' } }),
+      prisma.staff.findMany({
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          initials: true,
+          email: isAdmin,
+          role: true,
+          status: true,
+          avatarBg: true,
+          lastLoginAt: isAdmin,
+        },
+      }),
       prisma.lead.findMany({
+        where: staffFilter,
         include: { notes: true, followUps: true },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.client.findMany({
+        where: staffFilter,
         include: { activities: true },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.payment.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.task.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.meeting.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.project.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.notificationItem.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.companySettings.findFirst({ where: { id: 'default' } }),
+      prisma.payment.findMany({
+        where: staffFilter,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.task.findMany({
+        where: staffFilter,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.meeting.findMany({
+        where: staffFilter,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.project.findMany({
+        where: staffFilter,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.notificationItem.findMany({
+        orderBy: { createdAt: 'desc' },
+      }),
+      isAdmin ? prisma.companySettings.findFirst({ where: { id: 'default' } }) : Promise.resolve(null),
     ]);
+
+    const staffList: Staff[] = staffRows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      initials: s.initials,
+      email: isAdmin && 'email' in s && typeof s.email === 'string' ? s.email : '',
+      role: (s.role === 'Admin' ? 'Admin' : 'Staff') as Role,
+      status: (s.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+      avatarBg: s.avatarBg,
+      lastLoginAt: isAdmin && 'lastLoginAt' in s ? s.lastLoginAt : null,
+    }));
 
     const formattedTasks: Task[] = tasks.map((t) => ({
       id: t.id,
@@ -62,9 +194,9 @@ export async function getCrmData() {
     }));
 
     return {
-      success: true,
+      success: true as const,
       data: {
-        staffList: staffList as Staff[],
+        staffList,
         leads: leads as Lead[],
         clients: clients as Client[],
         payments: payments as Payment[],
@@ -83,293 +215,1014 @@ export async function getCrmData() {
       },
     };
   } catch (err) {
-    console.error('Failed to get CRM data from DB:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Leads
-export async function createOrUpdateLead(lead: Lead) {
+export async function createOrUpdateLead(input: unknown) {
   try {
-    const { notes, followUps, ...data } = lead;
-    const result = await prisma.lead.upsert({
-      where: { id: lead.id },
-      update: {
-        ...data,
-      },
-      create: {
-        ...data,
-        notes: {
-          create: notes?.map((n) => ({
-            id: n.id,
-            author: n.author,
-            date: n.date,
-            content: n.content,
-          })) || [],
+    const session = await requireUser();
+    const parsed = leadInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid lead input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.lead.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Lead not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.lead.update({
+        where: { id: data.id },
+        data: {
+          name: data.name,
+          initials: computeInitials(data.name),
+          avatarBg: getAvatarColor(data.name),
+          company: data.company,
+          email: data.email,
+          phone: data.phone,
+          status: data.status,
+          assignedStaffId,
+          date: data.date || existing.date,
+          value: data.value,
+          source: data.source,
         },
-        followUps: {
-          create: followUps?.map((f) => ({
-            id: f.id,
-            title: f.title,
-            dueDate: f.dueDate,
-            completed: f.completed,
-          })) || [],
-        },
+        include: { notes: true, followUps: true },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Lead',
+        entityId: updated.id,
+        details: formatDetails(session, `updated lead ${updated.name}`),
+      });
+
+      return { success: true as const, data: updated as Lead };
+    }
+
+    const assignedStaffId = isAdmin
+      ? data.assignedStaffId || session.effectiveUser.id
+      : session.effectiveUser.id;
+
+    const created = await prisma.lead.create({
+      data: {
+        name: data.name,
+        initials: computeInitials(data.name),
+        avatarBg: getAvatarColor(data.name),
+        company: data.company,
+        email: data.email,
+        phone: data.phone,
+        status: data.status,
+        assignedStaffId,
+        date: data.date || todayIsoDate(),
+        value: data.value,
+        source: data.source,
       },
+      include: { notes: true, followUps: true },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Lead',
+      entityId: created.id,
+      details: formatDetails(session, `created lead ${created.name}`),
+    });
+
+    return { success: true as const, data: created as Lead };
   } catch (err) {
-    console.error('Error saving lead:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
-export async function addLeadNoteAction(leadId: string, note: LeadNote) {
+export async function deleteLeadAction(id: string) {
   try {
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid lead ID' };
+    }
+
+    const existing = await prisma.lead.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Lead not found' };
+    }
+
+    await prisma.lead.delete({ where: { id } });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Lead',
+      entityId: id,
+      details: formatDetails(session, `deleted lead ${existing.name}`),
+    });
+
+    return { success: true as const };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function addLeadNoteAction(leadId: string, content: string) {
+  try {
+    const session = await requireUser();
+    const parsed = leadNoteInputSchema.safeParse({ leadId, content });
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid note' };
+    }
+
+    const lead = await prisma.lead.findUnique({
+      where: { id: parsed.data.leadId },
+      select: { id: true, name: true, assignedStaffId: true },
+    });
+    if (!lead) {
+      return { success: false as const, error: 'Lead not found' };
+    }
+    if (session.effectiveUser.role !== 'Admin' && lead.assignedStaffId !== session.effectiveUser.id) {
+      return { success: false as const, error: 'Not authorized' };
+    }
+
     const created = await prisma.leadNote.create({
       data: {
-        id: note.id,
-        leadId,
-        author: note.author,
-        date: note.date,
-        content: note.content,
+        leadId: lead.id,
+        author: formatAuthor(session),
+        date: todayIsoDate(),
+        content: parsed.data.content,
       },
     });
-    return { success: true, data: created };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'LeadNote',
+      entityId: created.id,
+      details: formatDetails(session, `added a note on lead ${lead.name}`),
+    });
+
+    return { success: true as const, data: created };
   } catch (err) {
-    console.error('Error adding lead note:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
-export async function addLeadFollowUpAction(leadId: string, followUp: LeadFollowUp) {
+export async function addLeadFollowUpAction(leadId: string, title: string, dueDate: string) {
   try {
+    const session = await requireUser();
+    const parsed = leadFollowUpInputSchema.safeParse({ leadId, title, dueDate });
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid follow-up' };
+    }
+
+    const lead = await prisma.lead.findUnique({
+      where: { id: parsed.data.leadId },
+      select: { id: true, name: true, assignedStaffId: true },
+    });
+    if (!lead) {
+      return { success: false as const, error: 'Lead not found' };
+    }
+    if (session.effectiveUser.role !== 'Admin' && lead.assignedStaffId !== session.effectiveUser.id) {
+      return { success: false as const, error: 'Not authorized' };
+    }
+
     const created = await prisma.leadFollowUp.create({
       data: {
-        id: followUp.id,
-        leadId,
-        title: followUp.title,
-        dueDate: followUp.dueDate,
-        completed: followUp.completed,
+        leadId: lead.id,
+        title: parsed.data.title,
+        dueDate: parsed.data.dueDate,
+        completed: false,
       },
     });
-    return { success: true, data: created };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'LeadFollowUp',
+      entityId: created.id,
+      details: formatDetails(session, `added follow-up "${created.title}" on lead ${lead.name}`),
+    });
+
+    return { success: true as const, data: created };
   } catch (err) {
-    console.error('Error adding follow-up:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 export async function toggleLeadFollowUpAction(followUpId: string, completed: boolean) {
   try {
-    await prisma.leadFollowUp.update({
+    const session = await requireUser();
+    if (!followUpId || typeof followUpId !== 'string' || typeof completed !== 'boolean') {
+      return { success: false as const, error: 'Invalid follow-up update' };
+    }
+
+    const existing = await prisma.leadFollowUp.findUnique({
+      where: { id: followUpId },
+      include: { lead: { select: { id: true, name: true, assignedStaffId: true } } },
+    });
+    if (!existing) {
+      return { success: false as const, error: 'Follow-up not found' };
+    }
+    if (
+      session.effectiveUser.role !== 'Admin' &&
+      existing.lead.assignedStaffId !== session.effectiveUser.id
+    ) {
+      return { success: false as const, error: 'Not authorized' };
+    }
+
+    const updated = await prisma.leadFollowUp.update({
       where: { id: followUpId },
       data: { completed },
     });
-    return { success: true };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'UPDATE',
+      entity: 'LeadFollowUp',
+      entityId: updated.id,
+      details: formatDetails(
+        session,
+        `marked follow-up "${updated.title}" as ${completed ? 'completed' : 'pending'}`
+      ),
+    });
+
+    return { success: true as const, data: updated };
   } catch (err) {
-    console.error('Error toggling follow-up:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Clients
-export async function createOrUpdateClient(client: Client) {
+export async function createOrUpdateClient(input: unknown) {
   try {
-    const { activities, ...data } = client;
-    const result = await prisma.client.upsert({
-      where: { id: client.id },
-      update: { ...data },
-      create: {
-        ...data,
-        activities: {
-          create: activities?.map((a) => ({
-            id: a.id,
-            type: a.type,
-            title: a.title,
-            description: a.description,
-            date: a.date,
-            user: a.user,
-          })) || [],
+    const session = await requireUser();
+    const parsed = clientInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid client input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.client.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Client not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.client.update({
+        where: { id: data.id },
+        data: {
+          name: data.name,
+          initials: computeInitials(data.name),
+          avatarBg: getAvatarColor(data.name),
+          email: data.email,
+          phone: data.phone,
+          company: data.company,
+          status: data.status,
+          assignedStaffId,
+          joinedDate: data.joinedDate || existing.joinedDate,
+          address: data.address,
+          totalRevenue: data.totalRevenue,
+          requirements: data.requirements ?? null,
+          totalProjectAmount: data.totalProjectAmount ?? null,
+          advanceAmount: data.advanceAmount ?? null,
+          projectDueDate: data.projectDueDate ?? null,
         },
+        include: { activities: true },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Client',
+        entityId: updated.id,
+        details: formatDetails(session, `updated client ${updated.name}`),
+      });
+
+      return { success: true as const, data: updated as Client };
+    }
+
+    const assignedStaffId = isAdmin
+      ? data.assignedStaffId || session.effectiveUser.id
+      : session.effectiveUser.id;
+
+    const created = await prisma.client.create({
+      data: {
+        name: data.name,
+        initials: computeInitials(data.name),
+        avatarBg: getAvatarColor(data.name),
+        email: data.email,
+        phone: data.phone,
+        company: data.company,
+        status: data.status,
+        assignedStaffId,
+        joinedDate: data.joinedDate || todayIsoDate(),
+        address: data.address,
+        totalRevenue: data.totalRevenue,
+        requirements: data.requirements ?? null,
+        totalProjectAmount: data.totalProjectAmount ?? null,
+        advanceAmount: data.advanceAmount ?? null,
+        projectDueDate: data.projectDueDate ?? null,
       },
+      include: { activities: true },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Client',
+      entityId: created.id,
+      details: formatDetails(session, `created client ${created.name}`),
+    });
+
+    return { success: true as const, data: created as Client };
   } catch (err) {
-    console.error('Error saving client:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
-export async function addClientActivityAction(clientId: string, activity: ClientActivity) {
+export async function deleteClientAction(id: string) {
   try {
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid client ID' };
+    }
+
+    const existing = await prisma.client.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Client not found' };
+    }
+
+    await prisma.client.delete({ where: { id } });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Client',
+      entityId: id,
+      details: formatDetails(session, `deleted client ${existing.name}`),
+    });
+
+    return { success: true as const };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function addClientActivityAction(
+  clientId: string,
+  activity: { type: 'call' | 'email' | 'meeting' | 'payment' | 'note'; title: string; description: string }
+) {
+  try {
+    const session = await requireUser();
+    const parsed = clientActivityInputSchema.safeParse({ clientId, ...activity });
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid activity' };
+    }
+
+    const client = await prisma.client.findUnique({
+      where: { id: parsed.data.clientId },
+      select: { id: true, name: true, assignedStaffId: true },
+    });
+    if (!client) {
+      return { success: false as const, error: 'Client not found' };
+    }
+    if (session.effectiveUser.role !== 'Admin' && client.assignedStaffId !== session.effectiveUser.id) {
+      return { success: false as const, error: 'Not authorized' };
+    }
+
     const created = await prisma.clientActivity.create({
       data: {
-        id: activity.id,
-        clientId,
-        type: activity.type,
-        title: activity.title,
-        description: activity.description,
-        date: activity.date,
-        user: activity.user,
+        clientId: client.id,
+        type: parsed.data.type,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        date: todayIsoDate(),
+        user: formatAuthor(session),
       },
     });
-    return { success: true, data: created };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'ClientActivity',
+      entityId: created.id,
+      details: formatDetails(session, `logged activity "${created.title}" for client ${client.name}`),
+    });
+
+    return { success: true as const, data: created };
   } catch (err) {
-    console.error('Error adding client activity:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Payments
-export async function createOrUpdatePayment(payment: Payment) {
+export async function createOrUpdatePayment(input: unknown) {
   try {
-    const result = await prisma.payment.upsert({
-      where: { id: payment.id },
-      update: { ...payment },
-      create: { ...payment },
+    const session = await requireUser();
+    const parsed = paymentInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid payment input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.payment.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Payment not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.payment.update({
+        where: { id: data.id },
+        data: {
+          company: data.company,
+          serviceCategory: data.serviceCategory,
+          amount: data.amount,
+          status: data.status,
+          date: data.date || existing.date,
+          dueDate: data.dueDate,
+          assignedStaffId,
+        },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Payment',
+        entityId: updated.id,
+        details: formatDetails(session, `updated payment ${updated.invoiceNumber}`),
+      });
+
+      return { success: true as const, data: updated as Payment };
+    }
+
+    if (!isAdmin) {
+      return { success: false as const, error: 'Not authorized' };
+    }
+
+    const invoiceNumber = await generateNextInvoiceNumber();
+    const created = await prisma.payment.create({
+      data: {
+        invoiceNumber,
+        company: data.company,
+        serviceCategory: data.serviceCategory,
+        amount: data.amount,
+        status: data.status,
+        date: data.date || todayIsoDate(),
+        dueDate: data.dueDate,
+        assignedStaffId: data.assignedStaffId || session.effectiveUser.id,
+      },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Payment',
+      entityId: created.id,
+      details: formatDetails(session, `created invoice ${created.invoiceNumber}`),
+    });
+
+    return { success: true as const, data: created as Payment };
   } catch (err) {
-    console.error('Error saving payment:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 export async function deletePaymentAction(id: string) {
   try {
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid payment ID' };
+    }
+
+    const existing = await prisma.payment.findUnique({ where: { id }, select: { id: true, invoiceNumber: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Payment not found' };
+    }
+
     await prisma.payment.delete({ where: { id } });
-    return { success: true };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Payment',
+      entityId: id,
+      details: formatDetails(session, `deleted payment ${existing.invoiceNumber}`),
+    });
+
+    return { success: true as const };
   } catch (err) {
-    console.error('Error deleting payment:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Tasks
-export async function createOrUpdateTask(task: Task) {
+export async function createOrUpdateTask(input: unknown) {
   try {
-    const data = {
-      title: task.title,
-      description: task.description,
-      relatedType: task.relatedTo.type,
-      relatedName: task.relatedTo.name,
-      relatedId: task.relatedTo.id,
-      assignedStaffId: task.assignedStaffId,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-    };
-    const result = await prisma.task.upsert({
-      where: { id: task.id },
-      update: data,
-      create: { id: task.id, ...data },
+    const session = await requireUser();
+    const parsed = taskInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid task input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.task.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Task not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.task.update({
+        where: { id: data.id },
+        data: {
+          title: data.title,
+          description: data.description,
+          relatedType: data.relatedType,
+          relatedName: data.relatedName,
+          relatedId: data.relatedId,
+          assignedStaffId,
+          dueDate: data.dueDate,
+          priority: data.priority,
+          status: data.status,
+        },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Task',
+        entityId: updated.id,
+        details: formatDetails(session, `updated task "${updated.title}"`),
+      });
+
+      const formatted: Task = {
+        id: updated.id,
+        title: updated.title,
+        description: updated.description,
+        relatedTo: {
+          type: updated.relatedType as 'Lead' | 'Client',
+          name: updated.relatedName,
+          id: updated.relatedId,
+        },
+        assignedStaffId: updated.assignedStaffId,
+        dueDate: updated.dueDate,
+        priority: updated.priority as Task['priority'],
+        status: updated.status as Task['status'],
+      };
+
+      return { success: true as const, data: formatted };
+    }
+
+    const assignedStaffId = isAdmin
+      ? data.assignedStaffId || session.effectiveUser.id
+      : session.effectiveUser.id;
+
+    const created = await prisma.task.create({
+      data: {
+        title: data.title,
+        description: data.description,
+        relatedType: data.relatedType,
+        relatedName: data.relatedName,
+        relatedId: data.relatedId,
+        assignedStaffId,
+        dueDate: data.dueDate,
+        priority: data.priority,
+        status: data.status,
+      },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Task',
+      entityId: created.id,
+      details: formatDetails(session, `created task "${created.title}"`),
+    });
+
+    const formatted: Task = {
+      id: created.id,
+      title: created.title,
+      description: created.description,
+      relatedTo: {
+        type: created.relatedType as 'Lead' | 'Client',
+        name: created.relatedName,
+        id: created.relatedId,
+      },
+      assignedStaffId: created.assignedStaffId,
+      dueDate: created.dueDate,
+      priority: created.priority as Task['priority'],
+      status: created.status as Task['status'],
+    };
+
+    return { success: true as const, data: formatted };
   } catch (err) {
-    console.error('Error saving task:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 export async function deleteTaskAction(id: string) {
   try {
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid task ID' };
+    }
+
+    const existing = await prisma.task.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Task not found' };
+    }
+
     await prisma.task.delete({ where: { id } });
-    return { success: true };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Task',
+      entityId: id,
+      details: formatDetails(session, `deleted task "${existing.title}"`),
+    });
+
+    return { success: true as const };
   } catch (err) {
-    console.error('Error deleting task:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Meetings
-export async function createOrUpdateMeeting(meeting: Meeting) {
+export async function createOrUpdateMeeting(input: unknown) {
   try {
-    const result = await prisma.meeting.upsert({
-      where: { id: meeting.id },
-      update: { ...meeting },
-      create: { ...meeting },
+    const session = await requireUser();
+    const parsed = meetingInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid meeting input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.meeting.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Meeting not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.meeting.update({
+        where: { id: data.id },
+        data: {
+          title: data.title,
+          clientOrLeadName: data.clientOrLeadName,
+          relatedType: data.relatedType,
+          relatedId: data.relatedId,
+          assignedStaffId,
+          date: data.date,
+          time: data.time,
+          duration: data.duration,
+          type: data.type,
+          meetingLink: data.meetingLink || null,
+          status: data.status,
+        },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Meeting',
+        entityId: updated.id,
+        details: formatDetails(session, `updated meeting "${updated.title}"`),
+      });
+
+      return { success: true as const, data: updated as Meeting };
+    }
+
+    const assignedStaffId = isAdmin
+      ? data.assignedStaffId || session.effectiveUser.id
+      : session.effectiveUser.id;
+
+    const created = await prisma.meeting.create({
+      data: {
+        title: data.title,
+        clientOrLeadName: data.clientOrLeadName,
+        relatedType: data.relatedType,
+        relatedId: data.relatedId,
+        assignedStaffId,
+        date: data.date,
+        time: data.time,
+        duration: data.duration,
+        type: data.type,
+        meetingLink: data.meetingLink || null,
+        status: data.status,
+      },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Meeting',
+      entityId: created.id,
+      details: formatDetails(session, `created meeting "${created.title}"`),
+    });
+
+    return { success: true as const, data: created as Meeting };
   } catch (err) {
-    console.error('Error saving meeting:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
+  }
+}
+
+export async function deleteMeetingAction(id: string) {
+  try {
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid meeting ID' };
+    }
+
+    const existing = await prisma.meeting.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Meeting not found' };
+    }
+
+    await prisma.meeting.delete({ where: { id } });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Meeting',
+      entityId: id,
+      details: formatDetails(session, `deleted meeting "${existing.title}"`),
+    });
+
+    return { success: true as const };
+  } catch (err) {
+    return handleActionError(err);
   }
 }
 
 // Projects
-export async function createOrUpdateProject(project: Project) {
+export async function createOrUpdateProject(input: unknown) {
   try {
-    const result = await prisma.project.upsert({
-      where: { id: project.id },
-      update: { ...project },
-      create: { ...project },
+    const session = await requireUser();
+    const parsed = projectInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid project input' };
+    }
+
+    const data = parsed.data;
+    const isAdmin = session.effectiveUser.role === 'Admin';
+
+    if (data.id) {
+      const existing = await prisma.project.findUnique({ where: { id: data.id } });
+      if (!existing) {
+        return { success: false as const, error: 'Project not found' };
+      }
+      if (!isAdmin && existing.assignedStaffId !== session.effectiveUser.id) {
+        return { success: false as const, error: 'Not authorized' };
+      }
+
+      const assignedStaffId = isAdmin
+        ? data.assignedStaffId || existing.assignedStaffId
+        : existing.assignedStaffId;
+
+      const updated = await prisma.project.update({
+        where: { id: data.id },
+        data: {
+          name: data.name,
+          clientName: data.clientName,
+          clientId: data.clientId,
+          assignedStaffId,
+          value: data.value,
+          status: data.status,
+          startDate: data.startDate,
+          closedDate: data.closedDate ?? null,
+          category: data.category,
+        },
+      });
+
+      await logActivity({
+        realUserId: session.realUser.id,
+        effectiveUserId: session.effectiveUser.id,
+        action: 'UPDATE',
+        entity: 'Project',
+        entityId: updated.id,
+        details: formatDetails(session, `updated project "${updated.name}"`),
+      });
+
+      return { success: true as const, data: updated as Project };
+    }
+
+    const assignedStaffId = isAdmin
+      ? data.assignedStaffId || session.effectiveUser.id
+      : session.effectiveUser.id;
+
+    const created = await prisma.project.create({
+      data: {
+        name: data.name,
+        clientName: data.clientName,
+        clientId: data.clientId,
+        assignedStaffId,
+        value: data.value,
+        status: data.status,
+        startDate: data.startDate,
+        closedDate: data.closedDate ?? null,
+        category: data.category,
+      },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'CREATE',
+      entity: 'Project',
+      entityId: created.id,
+      details: formatDetails(session, `created project "${created.name}"`),
+    });
+
+    return { success: true as const, data: created as Project };
   } catch (err) {
-    console.error('Error saving project:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
-// Staff
-export async function createOrUpdateStaff(staff: Staff) {
+export async function deleteProjectAction(id: string) {
   try {
-    const result = await prisma.staff.upsert({
-      where: { id: staff.id },
-      update: { ...staff },
-      create: { ...staff },
+    const session = await requireAdmin();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid project ID' };
+    }
+
+    const existing = await prisma.project.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!existing) {
+      return { success: false as const, error: 'Project not found' };
+    }
+
+    await prisma.project.delete({ where: { id } });
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'DELETE',
+      entity: 'Project',
+      entityId: id,
+      details: formatDetails(session, `deleted project "${existing.name}"`),
     });
-    return { success: true, data: result };
+
+    return { success: true as const };
   } catch (err) {
-    console.error('Error saving staff:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Company Settings
-export async function updateCompanySettingsAction(settings: Partial<CompanySettings>) {
+export async function updateCompanySettingsAction(input: unknown) {
   try {
+    const session = await requireAdmin();
+    const parsed = companySettingsInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid company settings' };
+    }
+
+    const data = parsed.data;
     const result = await prisma.companySettings.upsert({
       where: { id: 'default' },
-      update: settings,
+      update: {
+        companyName: data.companyName,
+        email: data.email,
+        phone: data.phone,
+        address: data.address,
+      },
       create: {
         id: 'default',
-        companyName: settings.companyName || 'Brandtalks Media',
-        email: settings.email || 'info@brandtalksmedia.com',
-        phone: settings.phone || '+91 98765 43210',
-        address: settings.address || 'Calicut, Kerala, India',
+        companyName: data.companyName,
+        email: data.email,
+        phone: data.phone,
+        address: data.address,
       },
     });
-    return { success: true, data: result };
+
+    await logActivity({
+      realUserId: session.realUser.id,
+      effectiveUserId: session.effectiveUser.id,
+      action: 'UPDATE',
+      entity: 'CompanySettings',
+      entityId: 'default',
+      details: formatDetails(session, 'updated company settings'),
+    });
+
+    return { success: true as const, data: result };
   } catch (err) {
-    console.error('Error updating company settings:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 // Notifications
 export async function markNotificationReadAction(id: string) {
   try {
-    await prisma.notificationItem.update({
+    await requireUser();
+    if (!id || typeof id !== 'string') {
+      return { success: false as const, error: 'Invalid notification ID' };
+    }
+    const result = await prisma.notificationItem.update({
       where: { id },
       data: { read: true },
     });
-    return { success: true };
+    return { success: true as const, data: result };
   } catch (err) {
-    console.error('Error marking notification read:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
   }
 }
 
 export async function markAllNotificationsReadAction() {
   try {
+    await requireUser();
     await prisma.notificationItem.updateMany({
       data: { read: true },
     });
-    return { success: true };
+    return { success: true as const };
   } catch (err) {
-    console.error('Error marking all notifications read:', err);
-    return { success: false, error: String(err) };
+    return handleActionError(err);
+  }
+}
+
+// Activity Logs (Admin only)
+export async function getActivityLogsAction(staffIdFilter?: string) {
+  try {
+    await requireAdmin();
+    const where =
+      staffIdFilter && staffIdFilter !== 'ALL'
+        ? {
+            OR: [{ realUserId: staffIdFilter }, { effectiveUserId: staffIdFilter }],
+          }
+        : {};
+
+    const logs = await prisma.activityLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    return { success: true as const, data: logs };
+  } catch (err) {
+    return handleActionError(err);
   }
 }

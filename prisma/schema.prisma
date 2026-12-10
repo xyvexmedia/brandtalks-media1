@@ -132,7 +132,7 @@ model ClientActivity {
 
 model Payment {
   id              String   @id @default(cuid())
-  invoiceNumber   String
+  invoiceNumber   String   @unique
   company         String
   serviceCategory String
   amount          Float

@@ -14,27 +14,28 @@ import {
   Project,
 } from '@/types/crm';
 import {
-  logout as logoutAction,
-} from '@/app/actions/auth';
-import {
   getCrmData,
   createOrUpdateLead,
+  deleteLeadAction,
   addLeadNoteAction,
   addLeadFollowUpAction,
   toggleLeadFollowUpAction,
   createOrUpdateClient,
+  deleteClientAction,
   addClientActivityAction,
   createOrUpdatePayment,
   deletePaymentAction,
   createOrUpdateTask,
   deleteTaskAction,
   createOrUpdateMeeting,
+  deleteMeetingAction,
   createOrUpdateProject,
-  createOrUpdateStaff,
+  deleteProjectAction,
   updateCompanySettingsAction,
   markNotificationReadAction,
   markAllNotificationsReadAction,
 } from '@/app/actions/crm';
+import { logout as logoutAction } from '@/app/actions/auth';
 
 interface ToastNotice {
   id: string;
@@ -92,69 +93,65 @@ interface CrmContextType {
   showBackendNotice: (featureName: string) => void;
   clearToast: () => void;
   // Mutations
-  addLead: (lead: Partial<Lead> & { name: string; company: string; email: string; phone?: string; status: Lead['status']; assignedStaffId: string; value?: number; source?: string }) => void;
-  updateLead: (id: string, updates: Partial<Lead>) => void;
-  addLeadNote: (leadId: string, content: string) => void;
-  addLeadFollowUp: (leadId: string, title: string, dueDate: string) => void;
-  toggleLeadFollowUp: (leadId: string, followUpId: string) => void;
-  addClient: (client: Partial<Client> & {
-    name: string;
-    requirements?: string;
-    status?: Client['status'];
-    totalProjectAmount?: number;
-    advanceAmount?: number;
-    projectDueDate?: string;
-    company?: string;
-    email?: string;
-    phone?: string;
-    assignedStaffId?: string;
-    address?: string;
-  }) => void;
-  updateClient: (id: string, updates: Partial<Client>) => void;
-  addClientActivity: (clientId: string, activity: Omit<ClientActivity, 'id' | 'date' | 'user'>) => void;
-  addPayment: (payment: Omit<Payment, 'id' | 'invoiceNumber'>) => void;
-  updatePayment: (id: string, updates: Partial<Payment>) => void;
-  deletePayment: (id: string) => void;
-  addTask: (task: Omit<Task, 'id'>) => void;
-  updateTask: (id: string, updates: Partial<Task>) => void;
-  deleteTask: (id: string) => void;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
-  addStaffMember: (staff: Omit<Staff, 'id' | 'initials' | 'avatarBg'>) => void;
-  updateStaffMember: (id: string, updates: Partial<Staff>) => void;
-  updateCompanySettings: (settings: Partial<CompanySettings>) => void;
-  addMeeting: (meeting: Omit<Meeting, 'id'>) => void;
-  updateMeeting: (id: string, updates: Partial<Meeting>) => void;
-  addProject: (project: Omit<Project, 'id'>) => void;
-  updateProject: (id: string, updates: Partial<Project>) => void;
+  addLead: (
+    lead: Partial<Lead> & {
+      name: string;
+      company: string;
+      email?: string;
+      phone?: string;
+      status: Lead['status'];
+      assignedStaffId?: string;
+      value?: number;
+      source?: string;
+    }
+  ) => Promise<void>;
+  updateLead: (id: string, updates: Partial<Lead>) => Promise<void>;
+  deleteLead: (id: string) => Promise<void>;
+  addLeadNote: (leadId: string, content: string) => Promise<void>;
+  addLeadFollowUp: (leadId: string, title: string, dueDate: string) => Promise<void>;
+  toggleLeadFollowUp: (leadId: string, followUpId: string) => Promise<void>;
+  addClient: (
+    client: Partial<Client> & {
+      name: string;
+      requirements?: string;
+      status?: Client['status'];
+      totalProjectAmount?: number;
+      advanceAmount?: number;
+      projectDueDate?: string;
+      company?: string;
+      email?: string;
+      phone?: string;
+      assignedStaffId?: string;
+      address?: string;
+    }
+  ) => Promise<void>;
+  updateClient: (id: string, updates: Partial<Client>) => Promise<void>;
+  deleteClient: (id: string) => Promise<void>;
+  addClientActivity: (
+    clientId: string,
+    activity: Omit<ClientActivity, 'id' | 'date' | 'user'>
+  ) => Promise<void>;
+  addPayment: (payment: Omit<Payment, 'id' | 'invoiceNumber'>) => Promise<void>;
+  updatePayment: (id: string, updates: Partial<Payment>) => Promise<void>;
+  deletePayment: (id: string) => Promise<void>;
+  addTask: (task: Omit<Task, 'id'>) => Promise<void>;
+  updateTask: (id: string, updates: Partial<Task>) => Promise<void>;
+  deleteTask: (id: string) => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  updateCompanySettings: (settings: Partial<CompanySettings>) => Promise<void>;
+  addMeeting: (meeting: Omit<Meeting, 'id'>) => Promise<void>;
+  updateMeeting: (id: string, updates: Partial<Meeting>) => Promise<void>;
+  deleteMeeting: (id: string) => Promise<void>;
+  addProject: (project: Omit<Project, 'id'>) => Promise<void>;
+  updateProject: (id: string, updates: Partial<Project>) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
 }
 
 const CrmContext = createContext<CrmContextType | undefined>(undefined);
 
-const AVATAR_COLORS = [
-  'bg-blue-100 text-blue-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-amber-100 text-amber-700',
-  'bg-purple-100 text-purple-700',
-  'bg-indigo-100 text-indigo-700',
-  'bg-rose-100 text-rose-700',
-  'bg-cyan-100 text-cyan-700',
-  'bg-teal-100 text-teal-700',
-];
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function getRandomAvatarBg(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = Math.abs(hash) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[index];
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 export const CrmProvider: React.FC<{
@@ -180,6 +177,21 @@ export const CrmProvider: React.FC<{
   const [isLoadingData, setIsLoadingData] = useState<boolean>(Boolean(effectiveUser));
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [toast, setToast] = useState<ToastNotice | null>(null);
+
+  const showToast = (title: string, message: string, type: ToastNotice['type'] = 'info') => {
+    setToast({
+      id: Date.now().toString(),
+      title,
+      message,
+      type,
+    });
+  };
+
+  const showBackendNotice = (featureName: string) => {
+    showToast('Notice', `${featureName} is not available yet.`, 'info');
+  };
+
+  const clearToast = () => setToast(null);
 
   const refreshData = async () => {
     if (!effectiveUser?.id) return;
@@ -251,21 +263,6 @@ export const CrmProvider: React.FC<{
     });
   };
 
-  const showToast = (title: string, message: string, type: ToastNotice['type'] = 'info') => {
-    setToast({
-      id: Date.now().toString(),
-      title,
-      message,
-      type,
-    });
-  };
-
-  const showBackendNotice = (featureName: string) => {
-    showToast('Notice', `${featureName} is not available yet.`, 'info');
-  };
-
-  const clearToast = () => setToast(null);
-
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => {
@@ -276,285 +273,396 @@ export const CrmProvider: React.FC<{
   }, [toast]);
 
   // Lead mutations
-  const addLead: CrmContextType['addLead'] = (leadData) => {
-    const newLead: Lead = {
-      id: `lead-${Date.now()}`,
+  const addLead: CrmContextType['addLead'] = async (leadData) => {
+    const res = await createOrUpdateLead({
       name: leadData.name,
-      initials: getInitials(leadData.name),
-      avatarBg: getRandomAvatarBg(leadData.name),
-      company: leadData.company,
-      email: leadData.email,
-      phone: leadData.phone || '+91 90000 00000',
+      company: leadData.company || '',
+      email: leadData.email || '',
+      phone: leadData.phone || '',
       status: leadData.status || 'New',
       assignedStaffId: leadData.assignedStaffId || currentUser.id,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      value: leadData.value || 50000,
-      source: leadData.source || 'Website',
-      notes: [],
-      followUps: [],
-    };
-    setLeads((prev) => [newLead, ...prev]);
-    createOrUpdateLead(newLead).catch((err) => console.error(err));
-  };
-
-  const updateLead: CrmContextType['updateLead'] = (id, updates) => {
-    setLeads((prev) => {
-      const updated = prev.map((lead) => (lead.id === id ? { ...lead, ...updates } : lead));
-      const target = updated.find((l) => l.id === id);
-      if (target) {
-        createOrUpdateLead(target).catch((err) => console.error(err));
-      }
-      return updated;
+      date: todayIsoDate(),
+      value: leadData.value ?? 0,
+      source: leadData.source || '',
     });
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to add lead', 'warning');
+      return;
+    }
+    setLeads((prev) => [res.data!, ...prev]);
+    showToast('Lead Added', `${res.data.name} has been saved.`, 'success');
   };
 
-  const addLeadNote = (leadId: string, content: string) => {
-    const newNote = {
-      id: `note-${Date.now()}`,
-      author: currentUser.name,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      content,
-    };
-    setLeads((prev) =>
-      prev.map((l) => (l.id === leadId ? { ...l, notes: [newNote, ...l.notes] } : l))
-    );
-    addLeadNoteAction(leadId, newNote).catch((err) => console.error(err));
+  const updateLead: CrmContextType['updateLead'] = async (id, updates) => {
+    const existing = leads.find((l) => l.id === id);
+    if (!existing) return;
+    const prevSnapshot = leads;
+    const merged: Lead = { ...existing, ...updates };
+    setLeads((prev) => prev.map((l) => (l.id === id ? merged : l)));
+
+    const res = await createOrUpdateLead(merged);
+    if (!res.success) {
+      setLeads(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update lead', 'warning');
+      return;
+    }
+    if (res.data) {
+      setLeads((prev) => prev.map((l) => (l.id === id ? res.data! : l)));
+    }
   };
 
-  const addLeadFollowUp = (leadId: string, title: string, dueDate: string) => {
-    const newFollowUp = {
-      id: `fu-${Date.now()}`,
-      title,
-      dueDate,
-      completed: false,
-    };
-    setLeads((prev) =>
-      prev.map((l) => (l.id === leadId ? { ...l, followUps: [...l.followUps, newFollowUp] } : l))
-    );
-    addLeadFollowUpAction(leadId, newFollowUp).catch((err) => console.error(err));
+  const deleteLead: CrmContextType['deleteLead'] = async (id) => {
+    const prevSnapshot = leads;
+    setLeads((prev) => prev.filter((l) => l.id !== id));
+    const res = await deleteLeadAction(id);
+    if (!res.success) {
+      setLeads(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete lead', 'warning');
+      return;
+    }
+    showToast('Lead Deleted', 'Lead has been removed.', 'success');
   };
 
-  const toggleLeadFollowUp = (leadId: string, followUpId: string) => {
-    let nextStatus = false;
+  const addLeadNote: CrmContextType['addLeadNote'] = async (leadId, content) => {
+    const res = await addLeadNoteAction(leadId, content);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to add note', 'warning');
+      return;
+    }
     setLeads((prev) =>
-      prev.map((l) => {
-        if (l.id === leadId) {
-          return {
-            ...l,
-            followUps: l.followUps.map((f) => {
-              if (f.id === followUpId) {
-                nextStatus = !f.completed;
-                return { ...f, completed: nextStatus };
-              }
-              return f;
-            }),
-          };
-        }
-        return l;
-      })
+      prev.map((l) => (l.id === leadId ? { ...l, notes: [...l.notes, res.data!] } : l))
     );
-    toggleLeadFollowUpAction(followUpId, nextStatus).catch((err) => console.error(err));
+  };
+
+  const addLeadFollowUp: CrmContextType['addLeadFollowUp'] = async (leadId, title, dueDate) => {
+    const res = await addLeadFollowUpAction(leadId, title, dueDate);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to add follow-up', 'warning');
+      return;
+    }
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId ? { ...l, followUps: [...l.followUps, res.data!] } : l
+      )
+    );
+  };
+
+  const toggleLeadFollowUp: CrmContextType['toggleLeadFollowUp'] = async (leadId, followUpId) => {
+    const lead = leads.find((l) => l.id === leadId);
+    const targetFollowUp = lead?.followUps.find((f) => f.id === followUpId);
+    if (!targetFollowUp) return;
+
+    const nextStatus = !targetFollowUp.completed;
+    const prevSnapshot = leads;
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId
+          ? {
+              ...l,
+              followUps: l.followUps.map((f) =>
+                f.id === followUpId ? { ...f, completed: nextStatus } : f
+              ),
+            }
+          : l
+      )
+    );
+
+    const res = await toggleLeadFollowUpAction(followUpId, nextStatus);
+    if (!res.success) {
+      setLeads(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update follow-up', 'warning');
+    }
   };
 
   // Client mutations
-  const addClient: CrmContextType['addClient'] = (clientData) => {
-    const newClient: Client = {
-      id: `client-${Date.now()}`,
+  const addClient: CrmContextType['addClient'] = async (clientData) => {
+    const res = await createOrUpdateClient({
       name: clientData.name,
-      initials: getInitials(clientData.name),
-      avatarBg: getRandomAvatarBg(clientData.name),
+      email: clientData.email || '',
+      phone: clientData.phone || '',
       company: clientData.company || clientData.name,
-      email: clientData.email || `${clientData.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@client.com`,
-      phone: clientData.phone || '+91 90000 00000',
-      status: clientData.status || 'Processing',
+      status: clientData.status || 'Active',
       assignedStaffId: clientData.assignedStaffId || currentUser.id,
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      address: clientData.address || 'Calicut, Kerala, India',
-      totalRevenue: clientData.advanceAmount || 0,
-      requirements: clientData.requirements || '',
-      totalProjectAmount: clientData.totalProjectAmount || 0,
-      advanceAmount: clientData.advanceAmount || 0,
-      projectDueDate: clientData.projectDueDate || '',
-      activities: [
-        {
-          id: `act-${Date.now()}`,
-          type: 'note',
-          title: 'Client created',
-          description: `Client created with requirements: ${clientData.requirements || 'General'}${clientData.totalProjectAmount ? ` • Project Value: ₹${clientData.totalProjectAmount.toLocaleString('en-IN')}` : ''}${clientData.advanceAmount ? `, Advance: ₹${clientData.advanceAmount.toLocaleString('en-IN')}` : ''}`,
-          date: 'Just now',
-          user: currentUser.name,
-        },
-      ],
-    };
-    setClients((prev) => [newClient, ...prev]);
-    createOrUpdateClient(newClient).catch((err) => console.error(err));
-  };
-
-  const updateClient: CrmContextType['updateClient'] = (id, updates) => {
-    setClients((prev) => {
-      const updated = prev.map((c) => (c.id === id ? { ...c, ...updates } : c));
-      const target = updated.find((c) => c.id === id);
-      if (target) {
-        createOrUpdateClient(target).catch((err) => console.error(err));
-      }
-      return updated;
+      joinedDate: todayIsoDate(),
+      address: clientData.address || '',
+      totalRevenue: clientData.totalRevenue ?? 0,
+      requirements: clientData.requirements ?? null,
+      totalProjectAmount: clientData.totalProjectAmount ?? null,
+      advanceAmount: clientData.advanceAmount ?? null,
+      projectDueDate: clientData.projectDueDate ?? null,
     });
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to add client', 'warning');
+      return;
+    }
+    setClients((prev) => [res.data!, ...prev]);
+    showToast('Client Added', `${res.data.name} has been saved.`, 'success');
   };
 
-  const addClientActivity = (
-    clientId: string,
-    activity: Omit<ClientActivity, 'id' | 'date' | 'user'>
-  ) => {
-    const newAct: ClientActivity = {
-      ...activity,
-      id: `act-${Date.now()}`,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      user: currentUser.name,
-    };
+  const updateClient: CrmContextType['updateClient'] = async (id, updates) => {
+    const existing = clients.find((c) => c.id === id);
+    if (!existing) return;
+    const prevSnapshot = clients;
+    const merged: Client = { ...existing, ...updates };
+    setClients((prev) => prev.map((c) => (c.id === id ? merged : c)));
+
+    const res = await createOrUpdateClient(merged);
+    if (!res.success) {
+      setClients(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update client', 'warning');
+      return;
+    }
+    if (res.data) {
+      setClients((prev) => prev.map((c) => (c.id === id ? res.data! : c)));
+    }
+  };
+
+  const deleteClient: CrmContextType['deleteClient'] = async (id) => {
+    const prevSnapshot = clients;
+    setClients((prev) => prev.filter((c) => c.id !== id));
+    const res = await deleteClientAction(id);
+    if (!res.success) {
+      setClients(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete client', 'warning');
+      return;
+    }
+    showToast('Client Deleted', 'Client has been removed.', 'success');
+  };
+
+  const addClientActivity: CrmContextType['addClientActivity'] = async (clientId, activityData) => {
+    const res = await addClientActivityAction(clientId, activityData);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to log activity', 'warning');
+      return;
+    }
+    const createdActivity = res.data as ClientActivity;
     setClients((prev) =>
       prev.map((c) =>
-        c.id === clientId ? { ...c, activities: [newAct, ...c.activities] } : c
+        c.id === clientId
+          ? { ...c, activities: [createdActivity, ...c.activities] }
+          : c
       )
     );
-    addClientActivityAction(clientId, newAct).catch((err) => console.error(err));
   };
 
   // Payment mutations
-  const addPayment: CrmContextType['addPayment'] = (paymentData) => {
-    const nextInvNumber = `INV-2026-${String(payments.length + 1).padStart(3, '0')}`;
-    const newPayment: Payment = {
-      ...paymentData,
-      id: `pay-${Date.now()}`,
-      invoiceNumber: nextInvNumber,
-    };
-    setPayments((prev) => [newPayment, ...prev]);
-    createOrUpdatePayment(newPayment).catch((err) => console.error(err));
+  const addPayment: CrmContextType['addPayment'] = async (paymentData) => {
+    const res = await createOrUpdatePayment(paymentData);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to create payment', 'warning');
+      return;
+    }
+    setPayments((prev) => [res.data!, ...prev]);
+    showToast('Invoice Created', `${res.data.invoiceNumber} has been saved.`, 'success');
   };
 
-  const updatePayment: CrmContextType['updatePayment'] = (id, updates) => {
-    setPayments((prev) => {
-      const updated = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
-      const target = updated.find((p) => p.id === id);
-      if (target) {
-        createOrUpdatePayment(target).catch((err) => console.error(err));
-      }
-      return updated;
-    });
+  const updatePayment: CrmContextType['updatePayment'] = async (id, updates) => {
+    const existing = payments.find((p) => p.id === id);
+    if (!existing) return;
+    const prevSnapshot = payments;
+    const merged: Payment = { ...existing, ...updates };
+    setPayments((prev) => prev.map((p) => (p.id === id ? merged : p)));
+
+    const res = await createOrUpdatePayment(merged);
+    if (!res.success) {
+      setPayments(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update payment', 'warning');
+      return;
+    }
+    if (res.data) {
+      setPayments((prev) => prev.map((p) => (p.id === id ? res.data! : p)));
+    }
   };
 
-  const deletePayment = (id: string) => {
+  const deletePayment: CrmContextType['deletePayment'] = async (id) => {
+    const prevSnapshot = payments;
     setPayments((prev) => prev.filter((p) => p.id !== id));
-    deletePaymentAction(id).catch((err) => console.error(err));
+    const res = await deletePaymentAction(id);
+    if (!res.success) {
+      setPayments(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete payment', 'warning');
+      return;
+    }
+    showToast('Payment Deleted', 'Payment record removed.', 'success');
   };
 
   // Task mutations
-  const addTask: CrmContextType['addTask'] = (taskData) => {
-    const newTask: Task = {
-      ...taskData,
-      id: `task-${Date.now()}`,
-    };
-    setTasks((prev) => [newTask, ...prev]);
-    createOrUpdateTask(newTask).catch((err) => console.error(err));
-  };
-
-  const updateTask: CrmContextType['updateTask'] = (id, updates) => {
-    setTasks((prev) => {
-      const updated = prev.map((t) => (t.id === id ? { ...t, ...updates } : t));
-      const target = updated.find((t) => t.id === id);
-      if (target) {
-        createOrUpdateTask(target).catch((err) => console.error(err));
-      }
-      return updated;
+  const addTask: CrmContextType['addTask'] = async (taskData) => {
+    const res = await createOrUpdateTask({
+      title: taskData.title,
+      description: taskData.description,
+      relatedType: taskData.relatedTo.type,
+      relatedName: taskData.relatedTo.name,
+      relatedId: taskData.relatedTo.id,
+      assignedStaffId: taskData.assignedStaffId,
+      dueDate: taskData.dueDate,
+      priority: taskData.priority,
+      status: taskData.status,
     });
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to create task', 'warning');
+      return;
+    }
+    setTasks((prev) => [res.data!, ...prev]);
+    showToast('Task Created', `"${res.data.title}" has been saved.`, 'success');
   };
 
-  const deleteTask = (id: string) => {
+  const updateTask: CrmContextType['updateTask'] = async (id, updates) => {
+    const existing = tasks.find((t) => t.id === id);
+    if (!existing) return;
+    const prevSnapshot = tasks;
+    const merged: Task = { ...existing, ...updates };
+    setTasks((prev) => prev.map((t) => (t.id === id ? merged : t)));
+
+    const res = await createOrUpdateTask({
+      id: merged.id,
+      title: merged.title,
+      description: merged.description,
+      relatedType: merged.relatedTo.type,
+      relatedName: merged.relatedTo.name,
+      relatedId: merged.relatedTo.id,
+      assignedStaffId: merged.assignedStaffId,
+      dueDate: merged.dueDate,
+      priority: merged.priority,
+      status: merged.status,
+    });
+    if (!res.success) {
+      setTasks(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update task', 'warning');
+      return;
+    }
+    if (res.data) {
+      setTasks((prev) => prev.map((t) => (t.id === id ? res.data! : t)));
+    }
+  };
+
+  const deleteTask: CrmContextType['deleteTask'] = async (id) => {
+    const prevSnapshot = tasks;
     setTasks((prev) => prev.filter((t) => t.id !== id));
-    deleteTaskAction(id).catch((err) => console.error(err));
+    const res = await deleteTaskAction(id);
+    if (!res.success) {
+      setTasks(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete task', 'warning');
+      return;
+    }
+    showToast('Task Deleted', 'Task removed.', 'success');
   };
 
-  // Notification mutations
-  const markNotificationRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
-    markNotificationReadAction(id).catch((err) => console.error(err));
+  // Notifications
+  const markNotificationRead: CrmContextType['markNotificationRead'] = async (id) => {
+    const prevSnapshot = notifications;
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    const res = await markNotificationReadAction(id);
+    if (!res.success) {
+      setNotifications(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update notification', 'warning');
+    }
   };
 
-  const markAllNotificationsRead = () => {
+  const markAllNotificationsRead: CrmContextType['markAllNotificationsRead'] = async () => {
+    const prevSnapshot = notifications;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    markAllNotificationsReadAction().catch((err) => console.error(err));
+    const res = await markAllNotificationsReadAction();
+    if (!res.success) {
+      setNotifications(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update notifications', 'warning');
+    }
   };
 
-  // Staff mutations
-  const addStaffMember: CrmContextType['addStaffMember'] = (staffData) => {
-    const newStaff: Staff = {
-      ...staffData,
-      id: `staff-${Date.now()}`,
-      initials: getInitials(staffData.name),
-      avatarBg: getRandomAvatarBg(staffData.name),
-    };
-    setStaffList((prev) => [...prev, newStaff]);
-    createOrUpdateStaff(newStaff).catch((err) => console.error(err));
-  };
-
-  const updateStaffMember: CrmContextType['updateStaffMember'] = (id, updates) => {
-    setStaffList((prev) => {
-      const updated = prev.map((s) => (s.id === id ? { ...s, ...updates } : s));
-      const target = updated.find((s) => s.id === id);
-      if (target) {
-        createOrUpdateStaff(target).catch((err) => console.error(err));
-      }
-      return updated;
-    });
-  };
-
-  // Company settings
-  const updateCompanySettings = (settings: Partial<CompanySettings>) => {
-    setCompanySettings((prev) => ({ ...prev, ...settings }));
-    updateCompanySettingsAction(settings).catch((err) => console.error(err));
+  // Company Settings
+  const updateCompanySettings: CrmContextType['updateCompanySettings'] = async (settings) => {
+    const prevSnapshot = companySettings;
+    const merged = { ...companySettings, ...settings };
+    setCompanySettings(merged);
+    const res = await updateCompanySettingsAction(merged);
+    if (!res.success) {
+      setCompanySettings(prevSnapshot);
+      showToast('Error', res.error || 'Failed to save company settings', 'warning');
+      return;
+    }
+    showToast('Settings Saved', 'Company settings have been updated.', 'success');
   };
 
   // Meetings
-  const addMeeting = (meetingData: Omit<Meeting, 'id'>) => {
-    const newMeeting: Meeting = {
-      ...meetingData,
-      id: `meet-${Date.now()}`,
-    };
-    setMeetings((prev) => [newMeeting, ...prev]);
-    createOrUpdateMeeting(newMeeting).catch((err) => console.error(err));
+  const addMeeting: CrmContextType['addMeeting'] = async (meetingData) => {
+    const res = await createOrUpdateMeeting(meetingData);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to schedule meeting', 'warning');
+      return;
+    }
+    setMeetings((prev) => [res.data!, ...prev]);
+    showToast('Meeting Scheduled', `"${res.data.title}" has been saved.`, 'success');
   };
 
-  const updateMeeting = (id: string, updates: Partial<Meeting>) => {
-    setMeetings((prev) => {
-      const updated = prev.map((m) => (m.id === id ? { ...m, ...updates } : m));
-      const target = updated.find((m) => m.id === id);
-      if (target) {
-        createOrUpdateMeeting(target).catch((err) => console.error(err));
-      }
-      return updated;
-    });
+  const updateMeeting: CrmContextType['updateMeeting'] = async (id, updates) => {
+    const existing = meetings.find((m) => m.id === id);
+    if (!existing) return;
+    const prevSnapshot = meetings;
+    const merged: Meeting = { ...existing, ...updates };
+    setMeetings((prev) => prev.map((m) => (m.id === id ? merged : m)));
+
+    const res = await createOrUpdateMeeting(merged);
+    if (!res.success) {
+      setMeetings(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update meeting', 'warning');
+      return;
+    }
+    if (res.data) {
+      setMeetings((prev) => prev.map((m) => (m.id === id ? res.data! : m)));
+    }
+  };
+
+  const deleteMeeting: CrmContextType['deleteMeeting'] = async (id) => {
+    const prevSnapshot = meetings;
+    setMeetings((prev) => prev.filter((m) => m.id !== id));
+    const res = await deleteMeetingAction(id);
+    if (!res.success) {
+      setMeetings(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete meeting', 'warning');
+      return;
+    }
+    showToast('Meeting Deleted', 'Meeting removed.', 'success');
   };
 
   // Projects
-  const addProject = (projectData: Omit<Project, 'id'>) => {
-    const newProject: Project = {
-      ...projectData,
-      id: `proj-${Date.now()}`,
-    };
-    setProjects((prev) => [newProject, ...prev]);
-    createOrUpdateProject(newProject).catch((err) => console.error(err));
+  const addProject: CrmContextType['addProject'] = async (projectData) => {
+    const res = await createOrUpdateProject(projectData);
+    if (!res.success || !res.data) {
+      showToast('Error', (!res.success && res.error) || 'Failed to create project', 'warning');
+      return;
+    }
+    setProjects((prev) => [res.data!, ...prev]);
+    showToast('Project Created', `"${res.data.name}" has been saved.`, 'success');
   };
 
-  const updateProject = (id: string, updates: Partial<Project>) => {
-    setProjects((prev) => {
-      const updated = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
-      const target = updated.find((p) => p.id === id);
-      if (target) {
-        createOrUpdateProject(target).catch((err) => console.error(err));
-      }
-      return updated;
-    });
+  const updateProject: CrmContextType['updateProject'] = async (id, updates) => {
+    const existing = projects.find((p) => p.id === id);
+    if (!existing) return;
+    const prevSnapshot = projects;
+    const merged: Project = { ...existing, ...updates };
+    setProjects((prev) => prev.map((p) => (p.id === id ? merged : p)));
+
+    const res = await createOrUpdateProject(merged);
+    if (!res.success) {
+      setProjects(prevSnapshot);
+      showToast('Error', res.error || 'Failed to update project', 'warning');
+      return;
+    }
+    if (res.data) {
+      setProjects((prev) => prev.map((p) => (p.id === id ? res.data! : p)));
+    }
+  };
+
+  const deleteProject: CrmContextType['deleteProject'] = async (id) => {
+    const prevSnapshot = projects;
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    const res = await deleteProjectAction(id);
+    if (!res.success) {
+      setProjects(prevSnapshot);
+      showToast('Error', res.error || 'Failed to delete project', 'warning');
+      return;
+    }
+    showToast('Project Deleted', 'Project removed.', 'success');
   };
 
   return (
@@ -586,11 +694,13 @@ export const CrmProvider: React.FC<{
         clearToast,
         addLead,
         updateLead,
+        deleteLead,
         addLeadNote,
         addLeadFollowUp,
         toggleLeadFollowUp,
         addClient,
         updateClient,
+        deleteClient,
         addClientActivity,
         addPayment,
         updatePayment,
@@ -600,12 +710,12 @@ export const CrmProvider: React.FC<{
         deleteTask,
         addMeeting,
         updateMeeting,
+        deleteMeeting,
         addProject,
         updateProject,
+        deleteProject,
         markNotificationRead,
         markAllNotificationsRead,
-        addStaffMember,
-        updateStaffMember,
         updateCompanySettings,
       }}
     >
