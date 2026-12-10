@@ -27,6 +27,11 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
+
+# sqlite databases
+prisma/*.db
+prisma/*.db-journal
 
 # typescript
 *.tsbuildinfo

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormDialog } from '@/components/ui/FormDialog';
@@ -17,6 +17,7 @@ import {
   KeyRound,
   UserCheck,
   Power,
+  Activity,
 } from 'lucide-react';
 import {
   adminCreateStaff,
@@ -25,7 +26,19 @@ import {
   adminSetStaffStatus,
   switchToStaff,
 } from '@/app/actions/auth';
+import { getActivityLogsAction } from '@/app/actions/crm';
 import { clsx } from 'clsx';
+
+interface ActivityLogItem {
+  id: string;
+  realUserId: string;
+  effectiveUserId: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  details: string | null;
+  createdAt: Date | string;
+}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -80,6 +93,27 @@ export default function SettingsPage() {
   // Reset Password Form state
   const [resetPwForm, setResetPwForm] = useState({ password: '', confirm: '' });
   const [resetPwError, setResetPwError] = useState<string | null>(null);
+
+  // Activity Log state
+  const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
+  const [activityStaffFilter, setActivityStaffFilter] = useState<string>('ALL');
+  const [loadingLogs, setLoadingLogs] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadLogs() {
+      setLoadingLogs(true);
+      const res = await getActivityLogsAction(activityStaffFilter);
+      if (active && res.success && res.data) {
+        setActivityLogs(res.data);
+      }
+      if (active) setLoadingLogs(false);
+    }
+    loadLogs();
+    return () => {
+      active = false;
+    };
+  }, [activityStaffFilter]);
 
   const handleSaveCompany = (e: React.FormEvent) => {
     e.preventDefault();
@@ -468,6 +502,71 @@ export default function SettingsPage() {
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Activity Log Card */}
+        <div className="bg-white dark:bg-[#12152B] rounded-xl border border-crm-border dark:border-[#23284B] p-5 sm:p-6 shadow-crm">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-4 border-b border-crm-border dark:border-[#23284B]">
+            <div>
+              <h3 className="text-base font-bold text-crm-navy dark:text-[#F3F4F8] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-crm-primary dark:text-[#B47EFF]" />
+                <span>Security &amp; Activity Audit Log</span>
+              </h3>
+              <p className="text-xs text-crm-slate dark:text-[#9DA3BF] mt-0.5">
+                Latest 200 authentication, impersonation, and data change events
+              </p>
+            </div>
+            <select
+              aria-label="Filter activity log by staff"
+              value={activityStaffFilter}
+              onChange={(e) => setActivityStaffFilter(e.target.value)}
+              className="px-3 py-2 text-xs border border-crm-border dark:border-[#23284B] rounded-lg bg-white dark:bg-[#171B36] text-[#17182D] dark:text-[#F3F4F8]"
+            >
+              <option value="ALL">All Staff</option>
+              {staffList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.role})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {loadingLogs ? (
+            <p className="text-xs text-crm-slate dark:text-[#9DA3BF] py-4">Loading audit log...</p>
+          ) : activityLogs.length === 0 ? (
+            <p className="text-xs text-crm-slate dark:text-[#9DA3BF] py-4 italic">No activity recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-[#171B36] text-crm-slate dark:text-[#9DA3BF]">
+                  <tr className="border-b border-crm-border dark:border-[#23284B]">
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Time</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Action</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Entity</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-crm-border/60 dark:divide-[#23284B]">
+                  {activityLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1C2142]/40">
+                      <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2.5 font-semibold text-crm-navy dark:text-[#F3F4F8] whitespace-nowrap">
+                        {log.action}
+                      </td>
+                      <td className="px-3 py-2.5 text-crm-slate dark:text-[#9DA3BF] whitespace-nowrap">
+                        {log.entity}
+                      </td>
+                      <td className="px-3 py-2.5 text-crm-navy dark:text-[#D7DAE7]">
+                        {log.details || log.entityId}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 
