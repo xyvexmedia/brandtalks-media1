@@ -29,7 +29,7 @@ import {
 import { clsx } from 'clsx';
 
 export default function PaymentsPage() {
-  const { payments, clients, addPayment, updatePayment, deletePayment, showBackendNotice } = useCrm();
+  const { currentUser, payments, clients, addPayment, updatePayment, deletePayment, showBackendNotice } = useCrm();
 
   const [topTab, setTopTab] = useState<'Overview' | 'Invoices' | 'Transactions'>('Overview');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -41,11 +41,11 @@ export default function PaymentsPage() {
   const [editForm, setEditForm] = useState({
     company: '',
     serviceCategory: 'Tech Training',
-    amount: 50000,
+    amount: 0,
     status: 'Paid' as PaymentStatus,
     date: '',
     dueDate: '',
-    assignedStaffId: 'staff-2',
+    assignedStaffId: currentUser.id,
   });
 
   // Delete Payment State
@@ -85,11 +85,11 @@ export default function PaymentsPage() {
   const [paymentForm, setPaymentForm] = useState({
     company: '',
     serviceCategory: 'Tech Training',
-    amount: 50000,
+    amount: 0,
     status: 'Paid' as PaymentStatus,
     date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    assignedStaffId: 'staff-2',
+    assignedStaffId: currentUser.id,
   });
 
   // Filtered payments
@@ -118,11 +118,11 @@ export default function PaymentsPage() {
     setPaymentForm({
       company: '',
       serviceCategory: 'Tech Training',
-      amount: 50000,
+      amount: 0,
       status: 'Paid',
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       dueDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      assignedStaffId: 'staff-2',
+      assignedStaffId: currentUser.id,
     });
   };
 
@@ -135,7 +135,7 @@ export default function PaymentsPage() {
       status: payment.status,
       date: payment.date,
       dueDate: payment.dueDate,
-      assignedStaffId: payment.assignedStaffId || 'staff-2',
+      assignedStaffId: payment.assignedStaffId || currentUser.id,
     });
   };
 

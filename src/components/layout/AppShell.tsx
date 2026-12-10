@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { BottomNav } from './BottomNav';
+import { AccountSwitcher } from './AccountSwitcher';
 import { useCrm } from '@/context/CrmContext';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, X, ShieldCheck } from 'lucide-react';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -17,7 +18,9 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode = false }) => {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { currentUser, isAuthenticated, authLoaded, toast, clearToast } = useCrm();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const { currentUser, isAuthenticated, authLoaded, toast, clearToast, adminUser, switchBackToAdmin } =
+    useCrm();
 
   const isUnauthorizedAdminAccess = isAuthenticated && !isStaffMode && currentUser.role !== 'Admin';
 
@@ -32,6 +35,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
     }
   }, [authLoaded, isAuthenticated, isUnauthorizedAdminAccess, router]);
 
+  const openSwitcher = () => {
+    setSidebarOpen(false);
+    setSwitcherOpen(true);
+  };
+
   if (!authLoaded || !isAuthenticated || isUnauthorizedAdminAccess) {
     return null;
   }
@@ -43,7 +51,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         isStaffMode={isStaffMode}
+        onOpenSwitcher={openSwitcher}
       />
+
+      <AccountSwitcher open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-[240px]">
@@ -52,7 +63,34 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title, isStaffMode
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
           title={title}
           isStaffMode={isStaffMode}
+          onOpenSwitcher={openSwitcher}
         />
+
+        {/* Banner while an admin is inside a staff account */}
+        {adminUser && (
+          <div className="sticky top-16 z-20 flex items-center justify-between gap-2 px-3.5 sm:px-6 py-2 bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200 dark:border-emerald-800 text-xs">
+            <span className="text-emerald-800 dark:text-emerald-300 truncate">
+              Viewing as <b>{currentUser.name}</b>
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={openSwitcher}
+                className="px-2.5 py-1.5 rounded-lg font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
+              >
+                Switch
+              </button>
+              <button
+                onClick={() => {
+                  switchBackToAdmin();
+                  router.push('/dashboard');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-white dark:bg-[#151934] text-[#743CF5] dark:text-[#B47EFF] border border-emerald-200 dark:border-emerald-800"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Back to Admin
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Global Toast for Phase 1 Notice (Positioned safely above bottom nav on mobile) */}
         {toast && (

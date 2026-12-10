@@ -58,6 +58,14 @@ interface CrmContextType {
   authLoaded: boolean;
   logout: () => void;
   staffList: Staff[];
+  /** Admin account that switched into a staff account (null when not switched). */
+  adminUser: Staff | null;
+  /** True when the signed-in person is allowed to switch accounts (admins only). */
+  canSwitchAccounts: boolean;
+  /** Admin-only: open a staff member's account. */
+  switchToAccount: (staff: Staff) => void;
+  /** Return from a staff account to the admin account. */
+  switchBackToAdmin: () => Staff | null;
   leads: Lead[];
   clients: Client[];
   payments: Payment[];
@@ -144,19 +152,65 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authLoaded, setAuthLoaded] = useState<boolean>(false);
 
+  const [adminUser, setAdminUser] = useState<Staff | null>(null);
+
+  const persistAccounts = (user: Staff | null, admin: Staff | null) => {
+    if (typeof window === 'undefined') return;
+    if (user) localStorage.setItem('crm_current_user_id', user.id);
+    else localStorage.removeItem('crm_current_user_id');
+    if (admin) localStorage.setItem('crm_admin_user_id', admin.id);
+    else localStorage.removeItem('crm_admin_user_id');
+  };
+
+  // Login: a fresh sign-in clears any previous account switch.
   const setCurrentUser = (staff: Staff) => {
     setCurrentUserState(staff);
+    setAdminUser(null);
     setIsAuthenticated(true);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('crm_current_user_id', staff.id);
-    }
+    persistAccounts(staff, null);
   };
 
   const logout = () => {
     setIsAuthenticated(false);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('crm_current_user_id');
+    setAdminUser(null);
+    persistAccounts(null, null);
+  };
+
+  const canSwitchAccounts = currentUser.role === 'Admin' || adminUser !== null;
+
+  const switchBackToAdmin = (): Staff | null => {
+    const admin = adminUser || (currentUser.role === 'Admin' ? currentUser : null);
+    if (!admin) return null;
+    setCurrentUserState(admin);
+    setAdminUser(null);
+    persistAccounts(admin, null);
+    return admin;
+  };
+
+  const switchToAccount = (staff: Staff) => {
+    if (!canSwitchAccounts) return;
+    const admin = adminUser || currentUser;
+    if (staff.id === admin.id) {
+      switchBackToAdmin();
+      return;
     }
+    setCurrentUserState(staff);
+    setAdminUser(admin);
+    persistAccounts(staff, admin);
+  };
+
+  // Restore the signed-in account (and any admin switch) from storage.
+  const restoreSession = (list: Staff[]): boolean => {
+    if (typeof window === 'undefined') return false;
+    const userId = localStorage.getItem('crm_current_user_id');
+    const adminId = localStorage.getItem('crm_admin_user_id');
+    const user = userId ? list.find((s) => s.id === userId) : undefined;
+    if (!user) return false;
+    const admin = adminId ? list.find((s) => s.id === adminId && s.role === 'Admin') || null : null;
+    setCurrentUserState(user);
+    setAdminUser(admin);
+    setIsAuthenticated(true);
+    return true;
   };
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
@@ -171,15 +225,7 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Load live data from database on mount
   useEffect(() => {
-    const savedUserId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
-    if (savedUserId) {
-      const initialMatch = INITIAL_STAFF.find((s) => s.id === savedUserId);
-      if (initialMatch) {
-        setCurrentUserState(initialMatch);
-        setIsAuthenticated(true);
-      }
-    }
-    setAuthLoaded(true);
+    restoreSession(INITIAL_STAFF);
 
     async function loadData() {
       try {
@@ -187,11 +233,9 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (res.success && res.data) {
           if (res.data.staffList?.length) {
             setStaffList(res.data.staffList);
-            const persistedId = typeof window !== 'undefined' ? localStorage.getItem('crm_current_user_id') : null;
-            const matchedUser = persistedId
-              ? res.data.staffList.find((s: Staff) => s.id === persistedId)
-              : null;
-            setCurrentUserState(matchedUser || res.data.staffList[0]);
+            if (!restoreSession(res.data.staffList)) {
+              setCurrentUserState(res.data.staffList[0]);
+            }
           }
           if (res.data.leads) setLeads(res.data.leads);
           if (res.data.clients) setClients(res.data.clients);
@@ -204,6 +248,9 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       } catch (err) {
         console.error('Failed to load CRM data from database:', err);
+      } finally {
+        // Decide logged-in state only after database accounts are known.
+        setAuthLoaded(true);
       }
     }
     loadData();
@@ -558,6 +605,10 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authLoaded,
         logout,
         staffList,
+        adminUser,
+        canSwitchAccounts,
+        switchToAccount,
+        switchBackToAdmin,
         leads,
         clients,
         payments,

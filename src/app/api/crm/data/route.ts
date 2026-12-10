@@ -60,9 +60,9 @@ export async function GET() {
         notifications,
         companySettings: settings ?? {
           companyName: 'Brandtalks Media',
-          email: 'info@brandtalksmedia.com',
-          phone: '+91 98765 43210',
-          address: 'Calicut, Kerala, India',
+          email: '',
+          phone: '',
+          address: '',
         },
       },
     });

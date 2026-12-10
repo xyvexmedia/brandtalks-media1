@@ -22,7 +22,7 @@ import Link from 'next/link';
 
 export default function StaffProfilePage() {
   const router = useRouter();
-  const { currentUser, staffList, setCurrentUser, logout, leads, clients, tasks } = useCrm();
+  const { currentUser, staffList, canSwitchAccounts, switchToAccount, logout, leads, clients, tasks } = useCrm();
 
   const staffId = currentUser.id || 'staff-2';
   const myLeads = leads.filter((l) => l.assignedStaffId === staffId);
@@ -121,14 +121,15 @@ export default function StaffProfilePage() {
             </div>
           </div>
 
-          {/* Persona Simulator */}
+          {/* Account switcher: admins only (staff cannot open other accounts) */}
+          {canSwitchAccounts && (
           <div className="bg-white rounded-xl border border-crm-border p-6 shadow-crm">
             <h3 className="text-base font-bold text-crm-navy mb-2 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Switch Active Persona</span>
+              <span>Switch Account</span>
             </h3>
             <p className="text-xs text-crm-slate mb-4">
-              Switch between demo accounts to verify permission boundaries and personalized views.
+              Open any staff member's account to see their portal.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -137,7 +138,7 @@ export default function StaffProfilePage() {
                 .map((staff) => (
                   <button
                     key={staff.id}
-                    onClick={() => setCurrentUser(staff)}
+                    onClick={() => switchToAccount(staff)}
                     className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
                       currentUser.id === staff.id
                         ? 'border-crm-primary ring-2 ring-crm-primary/20 bg-blue-50/40'
@@ -163,6 +164,7 @@ export default function StaffProfilePage() {
                 ))}
             </div>
           </div>
+          )}
         </div>
       </div>
     </AppShell>

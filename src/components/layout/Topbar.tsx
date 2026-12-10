@@ -2,33 +2,30 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Menu,
   Search,
   Bell,
-  CheckCircle2,
   LogOut,
   ChevronDown,
   Sun,
   Moon,
+  Repeat,
 } from 'lucide-react';
 import { useCrm } from '@/context/CrmContext';
-import { clsx } from 'clsx';
 
 interface TopbarProps {
   onToggleSidebar: () => void;
   title?: string;
   isStaffMode?: boolean;
+  onOpenSwitcher?: () => void;
 }
 
-export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffMode = false }) => {
-  const router = useRouter();
+export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffMode = false, onOpenSwitcher }) => {
   const {
     currentUser,
-    setCurrentUser,
     logout,
-    staffList,
+    canSwitchAccounts,
     notifications,
     showBackendNotice,
     theme,
@@ -194,39 +191,18 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title, isStaffM
                   </span>
                 </div>
 
-                {/* Role Switcher Demo (Admin Portal only) */}
-                {!isStaffMode && currentUser.role === 'Admin' && (
-                  <div className="p-2 border-b border-[#EBEDF5] dark:border-[#23284B]">
-                    <p className="text-[10px] font-bold text-[#73788D] dark:text-[#9DA3BF] uppercase tracking-wider mb-1.5">
-                      Simulate Persona
-                    </p>
-                    <div className="space-y-1">
-                      {staffList.slice(0, 2).map((staff) => (
-                        <button
-                          key={staff.id}
-                          onClick={() => {
-                            setCurrentUser(staff);
-                            setShowProfileMenu(false);
-                            if (staff.role === 'Admin') {
-                              router.push('/dashboard');
-                            } else {
-                              router.push('/staff/dashboard');
-                            }
-                          }}
-                          className={clsx(
-                            'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                            currentUser.id === staff.id
-                              ? 'bg-gradient-to-r from-[#743CF5] to-[#A65CFF] text-white font-bold shadow-xs'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#1E2347] text-[#17182D] dark:text-[#F3F4F8]'
-                          )}
-                        >
-                          <span>{staff.name} ({staff.role})</span>
-                          {currentUser.id === staff.id && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
+                {canSwitchAccounts && (
+                  <div className="p-1 border-b border-[#EBEDF5] dark:border-[#23284B]">
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onOpenSwitcher?.();
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg text-xs font-semibold text-[#743CF5] dark:text-[#B47EFF] hover:bg-slate-50 dark:hover:bg-[#1E2347] transition-colors"
+                    >
+                      <Repeat className="w-3.5 h-3.5" />
+                      <span>Switch Account</span>
+                    </button>
                   </div>
                 )}
 

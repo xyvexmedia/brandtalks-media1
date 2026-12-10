@@ -21,7 +21,11 @@ import {
 } from 'lucide-react';
 
 export default function ReportsPage() {
-  const { showBackendNotice } = useCrm();
+  const { showBackendNotice, leads, clients, payments } = useCrm();
+  const conversions = leads.filter((l) => l.status === 'Success').length;
+  const revenue = payments
+    .filter((p) => p.status === 'Paid')
+    .reduce((acc, p) => acc + (p.amount || 0), 0);
   const [dateRange, setDateRange] = useState('This Month');
   const [reports] = useState(INITIAL_REPORTS);
 
@@ -63,9 +67,7 @@ export default function ReportsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <StatCard
           label="Total Leads"
-          value="248"
-          change="12%"
-          isPositive={true}
+          value={leads.length}
           icon={Users}
           iconBgColor="bg-[#F5F0FF] dark:bg-[#171B36]"
           iconColor="text-[#743CF5] dark:text-[#B47EFF]"
@@ -74,9 +76,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Conversions"
-          value="64"
-          change="8%"
-          isPositive={true}
+          value={conversions}
           icon={Target}
           iconBgColor="bg-emerald-50 dark:bg-[#171B36]"
           iconColor="text-emerald-700 dark:text-emerald-400"
@@ -85,9 +85,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Clients"
-          value="120"
-          change="18%"
-          isPositive={true}
+          value={clients.length}
           icon={Building2}
           iconBgColor="bg-[#EFFBF5] dark:bg-[#171B36]"
           iconColor="text-[#10B981] dark:text-emerald-400"
@@ -96,9 +94,7 @@ export default function ReportsPage() {
         />
         <StatCard
           label="Revenue"
-          value="₹3,50,000"
-          change="22%"
-          isPositive={true}
+          value={`₹${revenue.toLocaleString('en-IN')}`}
           icon={IndianRupee}
           iconBgColor="bg-emerald-50 dark:bg-[#171B36]"
           iconColor="text-emerald-700 dark:text-emerald-400"

@@ -336,9 +336,9 @@ export async function updateCompanySettingsAction(settings: Partial<CompanySetti
       create: {
         id: 'default',
         companyName: settings.companyName || 'Brandtalks Media',
-        email: settings.email || 'info@brandtalksmedia.com',
-        phone: settings.phone || '+91 98765 43210',
-        address: settings.address || 'Calicut, Kerala, India',
+        email: settings.email || '',
+        phone: settings.phone || '',
+        address: settings.address || '',
       },
     });
     return { success: true, data: result };

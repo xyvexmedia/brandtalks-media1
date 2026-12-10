@@ -16,8 +16,6 @@ import {
   CheckCircle2,
   Calendar,
   Wallet,
-  ArrowUpRight,
-  ArrowDownRight,
   UserPlus,
   ClipboardCheck,
   FileText,
@@ -25,13 +23,21 @@ import {
 import { useCrm } from '@/context/CrmContext';
 
 export default function DashboardPage() {
-  const { leads, clients } = useCrm();
+  const { leads, clients, payments } = useCrm();
 
-  const totalLeads = leads.length >= 10 ? 248 : leads.length;
-  const activeClients = clients.filter((c) => c.status === 'Active').length >= 8 ? 120 : clients.length;
-  const totalReceived = 125000;
-  const totalRevenue = 350000;
-  const pendingPayment = 175000;
+  const totalLeads = leads.length;
+  const activeClients = clients.filter((c) => c.status === 'Active').length;
+  const totalRevenue = payments.reduce((acc, p) => acc + (p.amount || 0), 0);
+  const totalReceived = payments
+    .filter((p) => p.status === 'Paid')
+    .reduce((acc, p) => acc + (p.amount || 0), 0);
+  const pendingPayment = totalRevenue - totalReceived;
+  const today = new Date().toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   return (
     <AppShell title="Dashboard">
@@ -84,15 +90,6 @@ export default function DashboardPage() {
               <p className="text-[30px] font-extrabold text-[#0B0D12] leading-none mt-1 tracking-tight">
                 {totalLeads}
               </p>
-              <div className="mt-2.5">
-                <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full bg-black/15 text-[#0B0D12] text-[11px] font-bold">
-                  <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
-                  12%
-                </span>
-              </div>
-              <p className="text-[11px] font-medium text-[#0B0D12]/75 mt-1.5">
-                vs last month
-              </p>
             </div>
           </Link>
 
@@ -134,15 +131,6 @@ export default function DashboardPage() {
               </p>
               <p className="text-[30px] font-extrabold text-white leading-none mt-1 tracking-tight">
                 {activeClients}
-              </p>
-              <div className="mt-2.5">
-                <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full bg-purple-500/25 text-[#E9D5FF] text-[11px] font-bold">
-                  <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
-                  8%
-                </span>
-              </div>
-              <p className="text-[11px] text-white/65 mt-1.5">
-                vs last month
               </p>
             </div>
           </Link>
@@ -186,15 +174,6 @@ export default function DashboardPage() {
               <p className="text-[24px] sm:text-[26px] font-extrabold text-white leading-none mt-1.5 tracking-tight whitespace-nowrap">
                 ₹{totalRevenue.toLocaleString('en-IN')}
               </p>
-              <div className="mt-2.5">
-                <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-[#86EFAC] text-[11px] font-bold">
-                  <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
-                  18%
-                </span>
-              </div>
-              <p className="text-[11px] text-white/65 mt-1.5">
-                vs last month
-              </p>
             </div>
           </Link>
 
@@ -237,15 +216,6 @@ export default function DashboardPage() {
               <p className="text-[24px] sm:text-[26px] font-extrabold text-white leading-none mt-1.5 tracking-tight whitespace-nowrap">
                 ₹{totalReceived.toLocaleString('en-IN')}
               </p>
-              <div className="mt-2.5">
-                <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full bg-teal-500/25 text-[#99F6E4] text-[11px] font-bold">
-                  <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
-                  22%
-                </span>
-              </div>
-              <p className="text-[11px] text-white/65 mt-1.5">
-                vs last month
-              </p>
             </div>
           </Link>
 
@@ -284,13 +254,6 @@ export default function DashboardPage() {
               <p className="text-[28px] font-extrabold text-white leading-none mt-1.5 tracking-tight whitespace-nowrap">
                 ₹{pendingPayment.toLocaleString('en-IN')}
               </p>
-              <div className="flex items-center gap-2 mt-3">
-                <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full bg-rose-500/25 text-rose-300 text-[11px] font-bold">
-                  <ArrowDownRight className="w-3 h-3 stroke-[2.5]" />
-                  12%
-                </span>
-                <span className="text-[11px] text-white/65">vs last month</span>
-              </div>
             </div>
 
             <div className="relative z-10 w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center shrink-0">
@@ -374,7 +337,7 @@ export default function DashboardPage() {
           {/* Date Badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#EBEDF5] dark:border-[#23284B] bg-white dark:bg-[#12152B] text-xs font-semibold text-[#17182D] dark:text-[#F3F4F8] shadow-2xs self-start sm:self-auto">
             <Calendar className="w-3.5 h-3.5 text-[#743CF5] dark:text-[#B47EFF]" />
-            <span>Mon, 20 Oct 2026</span>
+            <span>{today}</span>
           </div>
         </div>
 
@@ -383,8 +346,6 @@ export default function DashboardPage() {
           <StatCard
             label="Total Leads"
             value={totalLeads}
-            change="12%"
-            isPositive={true}
             icon={Users}
             cardBgColor="bg-[#F5F0FF] dark:bg-[#12152B]"
             cardBorderColor="border-[#EDE5FF] dark:border-[#23284B]"
@@ -395,8 +356,6 @@ export default function DashboardPage() {
           <StatCard
             label="Active Clients"
             value={activeClients}
-            change="8%"
-            isPositive={true}
             icon={Building2}
             cardBgColor="bg-[#EFFBF5] dark:bg-[#12152B]"
             cardBorderColor="border-[#DCF6E8] dark:border-[#23284B]"
@@ -407,8 +366,6 @@ export default function DashboardPage() {
           <StatCard
             label="Total Revenue"
             value={`₹${totalRevenue.toLocaleString('en-IN')}`}
-            change="18%"
-            isPositive={true}
             icon={IndianRupee}
             cardBgColor="bg-[#FFF7ED] dark:bg-[#12152B]"
             cardBorderColor="border-[#FFE8CC] dark:border-[#23284B]"
@@ -419,8 +376,6 @@ export default function DashboardPage() {
           <StatCard
             label="Total Received"
             value={`₹${totalReceived.toLocaleString('en-IN')}`}
-            change="22%"
-            isPositive={true}
             icon={CheckCircle2}
             cardBgColor="bg-[#EFFBF9] dark:bg-[#12152B]"
             cardBorderColor="border-[#D0F4EE] dark:border-[#23284B]"
@@ -431,8 +386,6 @@ export default function DashboardPage() {
           <StatCard
             label="Pending Payment"
             value={`₹${pendingPayment.toLocaleString('en-IN')}`}
-            change="12%"
-            isPositive={false}
             icon={Clock}
             cardBgColor="bg-[#EFF6FF] dark:bg-[#12152B]"
             cardBorderColor="border-[#DBEAFE] dark:border-[#23284B]"
